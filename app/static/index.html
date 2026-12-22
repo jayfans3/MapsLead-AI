@@ -6,10 +6,10 @@
   <meta name="description" content="MapsLead AI：Google Maps 海外企业线索采集 + 官网邮箱/社媒富化 + AI 分析，支持 CSV / Excel / JSON 导出。">
   <title>MapsLead AI · Google Maps 海外企业线索采集 + AI 分析</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 7c-3.3 0-6 2.6-6 5.9 0 4.4 6 11.1 6 11.1s6-6.7 6-11.1C22 9.6 19.3 7 16 7zm0 8.2a2.3 2.3 0 110-4.6 2.3 2.3 0 010 4.6z' fill='%23fff'/%3E%3C/svg%3E">
-  <!-- 主路径由后端 /static 挂载提供；若后端直接把 static 挂在根路径，onerror 回退到 /styles.css -->
-  <link rel="stylesheet" href="/static/styles.css" onerror="this.onerror=null;this.href='/styles.css'">
-  <script src="/static/mail.js" defer></script>
-  <script src="/static/app.js" defer onerror="this.onerror=null;var s=document.createElement('script');s.src='/app.js';s.defer=true;document.body.appendChild(s);"></script>
+  <!-- 相对路径：应用挂在子路径（如 /google/）时也能正确解析 -->
+  <link rel="stylesheet" href="static/styles.css" onerror="this.onerror=null;this.href='styles.css'">
+  <script src="static/mail.js" defer></script>
+  <script src="static/app.js" defer onerror="this.onerror=null;var s=document.createElement('script');s.src='app.js';s.defer=true;document.body.appendChild(s);"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>

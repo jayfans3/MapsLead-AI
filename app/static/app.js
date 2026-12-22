@@ -17,6 +17,26 @@
     tasks: '/api/tasks',
   };
 
+  // 应用挂载前缀：部署在子路径（如 https://host/google/）时自动推导，本地运行为空串。
+  // 推导方式：脚本自身路径中 '/static/' 之前的部分。
+  const APP_BASE = (function () {
+    try {
+      const cur = document.currentScript;
+      if (cur && cur.src) {
+        const p = new URL(cur.src, window.location.href).pathname;
+        const i = p.indexOf('/static/');
+        if (i > 0) return p.slice(0, i);
+      }
+    } catch (e) { /* ignore */ }
+    return '';
+  })();
+
+  /** 给绝对路径补上挂载前缀，避免子路径部署时请求打到站点根目录。 */
+  function apiUrl(path) {
+    if (!APP_BASE || typeof path !== 'string' || path.charAt(0) !== '/') return path;
+    return APP_BASE + path;
+  }
+
   const POLL_MS = 1600;
   const POLL_RETRY_MS = 4000;
   const LOG_LIMIT = 300;
@@ -283,6 +303,7 @@
 
   async function apiFetch(path, options) {
     const opts = options || {};
+    path = apiUrl(path);
     const init = {
       method: opts.method || 'GET',
       headers: { Accept: 'application/json' },
@@ -1328,7 +1349,7 @@
     state.exporting = format;
     updateExportButtons();
     try {
-      const resp = await fetch(API.tasks + '/' + encodeURIComponent(task.id) + '/export?format=' + encodeURIComponent(format));
+      const resp = await fetch(apiUrl(API.tasks + '/' + encodeURIComponent(task.id) + '/export?format=' + encodeURIComponent(format)));
       if (!resp.ok) {
         let msg = '导出失败（HTTP ' + resp.status + '）';
         try {
