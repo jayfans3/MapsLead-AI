@@ -1,0 +1,54 @@
+[
+  {
+    "name": "Refinery High End Coffee",
+    "emails": [],
+    "source": "本地规则",
+    "solution": "为Refinery High End Coffee试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+    "pitch": "Refinery High End Coffee您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+    "subject": "AI for menu inquiries at Refinery High End Coffee",
+    "body": "Hello Refinery High End Coffee team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?"
+  },
+  {
+    "name": "THE BARN Café Mitte",
+    "emails": [
+      "webshop@thebarn.de"
+    ],
+    "source": "本地规则",
+    "solution": "为THE BARN Café Mitte试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+    "pitch": "THE BARN Café Mitte您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+    "subject": "AI for menu inquiries at THE BARN Café Mitte",
+    "body": "Hello THE BARN Café Mitte team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?"
+  },
+  {
+    "name": "Bonanza Coffee Roasters",
+    "emails": [
+      "webshop@bonanzacoffee.de"
+    ],
+    "source": "本地规则",
+    "solution": "为Bonanza Coffee Roasters试点 AI 咖啡豆选购助手：从脱敏官网留言中整理冲煮方式和风味偏好，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+    "pitch": "Bonanza Coffee Roasters您好！处理咖啡豆选购时，哪些信息最常需要反复确认？可以让 AI 先整理冲煮方式和风味偏好，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+    "subject": "AI for coffee selection at Bonanza Coffee Roasters",
+    "body": "Hello Bonanza Coffee Roasters team,\n\nCould an AI assistant help with coffee selection? It could summarize brewing methods and flavor preferences in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?"
+  },
+  {
+    "name": "#HASHTAG Coffeeshop",
+    "emails": [],
+    "source": "本地规则",
+    "solution": "为该企业试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+    "pitch": "贵团队您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+    "subject": "AI for menu inquiries at your business",
+    "body": "Hello team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?"
+  },
+  {
+    "name": "Garçon de Café - Specialty coffee shop - Kaffee",
+    "emails": [
+      "contact@garcondecafe.de",
+      "contact@garcondecafe.com"
+    ],
+    "source": "本地规则",
+    "solution": "为Garçon de Café - Specialty coffee shop - Kaffee试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+    "pitch": "Garçon de Café - Specialty coffee shop - Kaffee您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+    "subject": "AI for menu inquiries at Garçon de Café - Specialty coffee shop - Kaffee",
+    "body": "Hello Garçon de Café - Specialty coffee shop - Kaffee team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?"
+  }
+]

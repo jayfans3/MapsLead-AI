@@ -1,0 +1,302 @@
+[
+  {
+    "place_key": "0x47a851c22fb742f5:0x8a7132a78b12d689",
+    "name": "Refinery High End Coffee",
+    "category": "Coffee shop",
+    "industry": "咖啡/餐饮",
+    "description": "Specialty coffee, sandwiches & cakes, plus vegan options, in a chic, minimalist venue.",
+    "positioning": "位于 Berlin 的咖啡与餐饮门店，Google 评分 4.6（1,235 条评论）；已有官网并具备部分线上联系渠道。本地口碑突出，适合优先切入 AI 客服、评论运营与获客自动化。",
+    "ai_opportunities": [
+      "官网已上线但缺少公开邮箱：部署 AI 智能客服/留言机器人，自动收集访客咨询并转化为可跟进的邮箱线索。",
+      "评论数较多（1,235 条）：用 AI 批量分析 Google 评论，提炼高频好评与差评主题，生成改进清单与自动回复模板。",
+      "用 AI 生成每周菜单/新品文案与 Instagram 图文、短视频脚本，统一品牌调性并持续吸引到店客流。",
+      "部署 AI 点单/预约聊天机器人，自动回答营业时间、订位与菜单问题，减少电话与前台负担。"
+    ],
+    "phone": "+493030874491",
+    "website": "http://refinerycoffee.de/",
+    "emails": [],
+    "facebook": "https://www.facebook.com/pages/Refinery/640608259398135",
+    "instagram": "https://www.instagram.com/refinery.coffee",
+    "linkedin": "",
+    "twitter": "",
+    "youtube": "",
+    "tiktok": "",
+    "address": "Albrechtstraße 11B, 10117 Berlin, Germany",
+    "rating": 4.6,
+    "reviews": 1235,
+    "price": "",
+    "hours": {
+      "Monday": "8 AM–6 PM",
+      "Tuesday": "8 AM–6 PM",
+      "Wednesday": "8 AM–6 PM",
+      "Thursday(Christmas Eve)": "8 AM–6 PM Hours might differ",
+      "Friday(Christmas)": "8 AM–6 PM Hours might differ",
+      "Saturday(2nd Day of Christmas)": "9 AM–6 PM Hours might differ",
+      "Sunday": "9 AM–6 PM"
+    },
+    "latitude": 52.5213117,
+    "longitude": 13.3849173,
+    "plus_code": "G9CM+GX Berlin, Germany",
+    "maps_url": "https://www.google.com/maps/place/Refinery+High+End+Coffee",
+    "source_query": "coffee shops in Berlin, Germany",
+    "is_demo": 0,
+    "analyzed_by": "本地规则",
+    "extra": {
+      "website_title": "Refinery",
+      "website_description": "",
+      "fetch_status": "ok",
+      "contact_pages": [],
+      "outreach": {
+        "solution": "为Refinery High End Coffee试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+        "pitch": "Refinery High End Coffee您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+        "subject": "AI for menu inquiries at Refinery High End Coffee",
+        "body": "Hello Refinery High End Coffee team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?",
+        "source": "本地规则"
+      }
+    },
+    "created_at": "2026-12-21T12:47:46+00:00"
+  },
+  {
+    "place_key": "0x47a851e67f03e10b:0x8af56d34e75a89",
+    "name": "THE BARN Café Mitte",
+    "category": "Cafe",
+    "industry": "咖啡/餐饮",
+    "description": "Rustic-chic venue with its own roastery, serving specialty tea & coffee, fresh cakes & sandwiches.",
+    "positioning": "位于 Berlin 的咖啡与餐饮门店，Google 评分 4.3（2,355 条评论）；官网、邮箱与社媒渠道齐全。已有稳定客源，适合用 AI 提升响应效率、评论运营与复购。",
+    "ai_opportunities": [
+      "评论数较多（2,355 条）：用 AI 批量分析 Google 评论，提炼高频好评与差评主题，生成改进清单与自动回复模板。",
+      "已有公开邮箱：用 AI 按客户类型生成个性化回访与营销邮件序列，提高复购与转介绍率。",
+      "用 AI 生成每周菜单/新品文案与 Instagram 图文、短视频脚本，统一品牌调性并持续吸引到店客流。",
+      "部署 AI 点单/预约聊天机器人，自动回答营业时间、订位与菜单问题，减少电话与前台负担。"
+    ],
+    "phone": "+493044046292",
+    "website": "https://thebarn.de/",
+    "emails": [
+      "webshop@thebarn.de"
+    ],
+    "facebook": "https://www.facebook.com/THEBARNBERLIN",
+    "instagram": "https://www.instagram.com/thebarnberlin",
+    "linkedin": "https://www.linkedin.com/company/the_barn_agency",
+    "twitter": "https://x.com/THEBARNBERLIN",
+    "youtube": "https://www.youtube.com/@thebarncoffeeroastersberlin",
+    "tiktok": "",
+    "address": "Auguststraße 58, 10119 Berlin, Germany",
+    "rating": 4.3,
+    "reviews": 2355,
+    "price": "",
+    "hours": {
+      "Monday": "8 AM–6 PM",
+      "Tuesday": "8 AM–6 PM",
+      "Wednesday": "8 AM–6 PM",
+      "Thursday(Christmas Eve)": "8 AM–4 PM Holiday hours",
+      "Friday(Christmas)": "Closed Holiday hours",
+      "Saturday(2nd Day of Christmas)": "10 AM–6 PM Holiday hours",
+      "Sunday": "10 AM–6 PM"
+    },
+    "latitude": 52.5274383,
+    "longitude": 13.39818,
+    "plus_code": "G9GX+X7 Berlin, Germany",
+    "maps_url": "https://www.google.com/maps/place/THE+BARN+Caf%C3%A9+Mitte",
+    "source_query": "coffee shops in Berlin, Germany",
+    "is_demo": 0,
+    "analyzed_by": "本地规则",
+    "extra": {
+      "website_title": "THE BARN Coffee Roasters - Freshly Roasted Coffee to your door",
+      "website_description": "THE BARN Coffee Roasters are one of the leading Specialty Coffee Roasters in Europe. We roast the best coffees available on this planet.",
+      "fetch_status": "ok",
+      "contact_pages": [
+        "https://thebarn.de/policies/legal-notice"
+      ],
+      "outreach": {
+        "solution": "为THE BARN Café Mitte试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+        "pitch": "THE BARN Café Mitte您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+        "subject": "AI for menu inquiries at THE BARN Café Mitte",
+        "body": "Hello THE BARN Café Mitte team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?",
+        "source": "本地规则"
+      }
+    },
+    "created_at": "2026-12-21T12:47:50+00:00"
+  },
+  {
+    "place_key": "0x47a84e31446cec7b:0x2ac07dc4e40383f6",
+    "name": "Bonanza Coffee Roasters",
+    "category": "Coffee roastery",
+    "industry": "咖啡/餐饮",
+    "description": "Find local businesses, view maps and get driving directions in Google Maps.",
+    "positioning": "位于 Berlin 的咖啡与餐饮门店，Google 评分 4.3（2,588 条评论）；官网、邮箱与社媒渠道齐全。已有稳定客源，适合用 AI 提升响应效率、评论运营与复购。",
+    "ai_opportunities": [
+      "评论数较多（2,588 条）：用 AI 批量分析 Google 评论，提炼高频好评与差评主题，生成改进清单与自动回复模板。",
+      "已有公开邮箱：用 AI 按客户类型生成个性化回访与营销邮件序列，提高复购与转介绍率。",
+      "用 AI 生成每周菜单/新品文案与 Instagram 图文、短视频脚本，统一品牌调性并持续吸引到店客流。",
+      "部署 AI 点单/预约聊天机器人，自动回答营业时间、订位与菜单问题，减少电话与前台负担。"
+    ],
+    "phone": "",
+    "website": "http://www.bonanzacoffee.de/",
+    "emails": [
+      "webshop@bonanzacoffee.de"
+    ],
+    "facebook": "",
+    "instagram": "https://www.instagram.com/bonanzacoffee",
+    "linkedin": "",
+    "twitter": "",
+    "youtube": "",
+    "tiktok": "",
+    "address": "Adalbertstraße 70, 10999 Berlin-Bezirk Friedrichshain-Kreuzberg, Germany",
+    "rating": 4.3,
+    "reviews": 2588,
+    "price": "",
+    "hours": {
+      "Monday": "9 AM–6 PM",
+      "Tuesday": "9 AM–6 PM",
+      "Wednesday": "9 AM–6 PM",
+      "Thursday(Christmas Eve)": "9 AM–6 PM Hours might differ",
+      "Friday(Christmas)": "9 AM–6 PM Hours might differ",
+      "Saturday(2nd Day of Christmas)": "10 AM–6 PM Hours might differ",
+      "Sunday": "10 AM–6 PM"
+    },
+    "latitude": 52.5041653,
+    "longitude": 13.4203241,
+    "plus_code": "GC3C+M4 Berlin, Germany",
+    "maps_url": "https://www.google.com/maps/place/Bonanza+Coffee+Roasters",
+    "source_query": "coffee shops in Berlin, Germany",
+    "is_demo": 0,
+    "analyzed_by": "本地规则",
+    "extra": {
+      "website_title": "Bonanza Coffee Roasters — Specialty Coffee Selected with Care for Home – BONANZA COFFEE ROASTERS",
+      "website_description": "Bonanza Coffee Roasters — European Specialty Coffee Roaster since 2006. Fresh, clean, expressive coffees. Shop seasonal beans and brewing sets in our online store. Wholesale available worldwide.",
+      "fetch_status": "ok",
+      "contact_pages": [],
+      "outreach": {
+        "solution": "为Bonanza Coffee Roasters试点 AI 咖啡豆选购助手：从脱敏官网留言中整理冲煮方式和风味偏好，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+        "pitch": "Bonanza Coffee Roasters您好！处理咖啡豆选购时，哪些信息最常需要反复确认？可以让 AI 先整理冲煮方式和风味偏好，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+        "subject": "AI for coffee selection at Bonanza Coffee Roasters",
+        "body": "Hello Bonanza Coffee Roasters team,\n\nCould an AI assistant help with coffee selection? It could summarize brewing methods and flavor preferences in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?",
+        "source": "本地规则"
+      }
+    },
+    "created_at": "2026-12-21T12:47:53+00:00"
+  },
+  {
+    "place_key": "0x47a851d794477ffb:0x487d3b56965da6c5",
+    "name": "#HASHTAG Coffeeshop",
+    "category": "Coffee shop",
+    "industry": "咖啡/餐饮",
+    "description": "Generous breakfast & lunch dishes offered alongside snacks & coffee in a light-filled space.",
+    "positioning": "位于 Berlin 的咖啡与餐饮门店，Google 评分 4.4（338 条评论）；已有官网并具备部分线上联系渠道。已有稳定客源，适合用 AI 提升响应效率、评论运营与复购。",
+    "ai_opportunities": [
+      "官网已上线但缺少公开邮箱：部署 AI 智能客服/留言机器人，自动收集访客咨询并转化为可跟进的邮箱线索。",
+      "评论数较多（338 条）：用 AI 批量分析 Google 评论，提炼高频好评与差评主题，生成改进清单与自动回复模板。",
+      "用 AI 生成每周菜单/新品文案与 Instagram 图文、短视频脚本，统一品牌调性并持续吸引到店客流。",
+      "部署 AI 点单/预约聊天机器人，自动回答营业时间、订位与菜单问题，减少电话与前台负担。"
+    ],
+    "phone": "+49308009286401",
+    "website": "https://www.marriott.com/en-us/hotels/bermt-courtyard-berlin-city-center/dining/?scid=feed67b0-9a2f-4de1-8df6-114544116108",
+    "emails": [],
+    "facebook": "https://www.facebook.com/courtyardberlin",
+    "instagram": "https://www.instagram.com/courtyard_berlin",
+    "linkedin": "https://www.linkedin.com/company/marriott-international",
+    "twitter": "https://x.com/marriottbonvoy",
+    "youtube": "",
+    "tiktok": "",
+    "address": "Krausenstraße 41, 10117 Berlin, Germany",
+    "rating": 4.4,
+    "reviews": 338,
+    "price": "",
+    "hours": {
+      "Monday": "7 AM–3:30 PM",
+      "Tuesday": "7 AM–3:30 PM",
+      "Wednesday": "7 AM–3:30 PM",
+      "Thursday(Christmas Eve)": "7 AM–3:30 PM Hours might differ",
+      "Friday(Christmas)": "7 AM–3:30 PM Hours might differ",
+      "Saturday(2nd Day of Christmas)": "Closed Hours might differ",
+      "Sunday": "Closed"
+    },
+    "latitude": 52.5097322,
+    "longitude": 13.3992099,
+    "plus_code": "G95X+VM Berlin, Germany",
+    "maps_url": "https://www.google.com/maps/place/%23HASHTAG+Coffeeshop",
+    "source_query": "coffee shops in Berlin, Germany",
+    "is_demo": 0,
+    "analyzed_by": "本地规则",
+    "extra": {
+      "website_title": "Restaurants & Dining | Courtyard by Marriott Berlin City Center",
+      "website_description": "From on-site restaurants to nearby local spots, there are plenty of dining options to try during your stay at Courtyard by Marriott Berlin City Center.",
+      "fetch_status": "ok",
+      "contact_pages": [
+        "https://www.marriott.com/loyalty.mi",
+        "https://www.marriott.com/marriott/aboutmarriott.mi"
+      ],
+      "outreach": {
+        "solution": "为该企业试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+        "pitch": "贵团队您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+        "subject": "AI for menu inquiries at your business",
+        "body": "Hello team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?",
+        "source": "本地规则"
+      }
+    },
+    "created_at": "2026-12-21T12:47:56+00:00"
+  },
+  {
+    "place_key": "0x47a8513f9488f0f7:0x1f31996651e4f5f0",
+    "name": "Garçon de Café - Specialty coffee shop - Kaffee",
+    "category": "Coffee shop",
+    "industry": "咖啡/餐饮",
+    "description": "Find local businesses, view maps and get driving directions in Google Maps.",
+    "positioning": "位于 Berlin 的咖啡与餐饮门店，Google 评分 4.8（526 条评论）；官网、邮箱与社媒渠道齐全。本地口碑突出，适合优先切入 AI 客服、评论运营与获客自动化。",
+    "ai_opportunities": [
+      "评论数较多（526 条）：用 AI 批量分析 Google 评论，提炼高频好评与差评主题，生成改进清单与自动回复模板。",
+      "口碑表现优秀（4.8 分 / 526 条评论）：用 AI 把好评转化为官网案例、社媒文案与短视频脚本，强化信任背书。",
+      "用 AI 生成每周菜单/新品文案与 Instagram 图文、短视频脚本，统一品牌调性并持续吸引到店客流。",
+      "部署 AI 点单/预约聊天机器人，自动回答营业时间、订位与菜单问题，减少电话与前台负担。"
+    ],
+    "phone": "",
+    "website": "https://www.garcondecafe.de/garcon-de-cafe-coffee-shop-in-der-naehe-vom-hauptbahnhof-berlin/",
+    "emails": [
+      "contact@garcondecafe.de",
+      "contact@garcondecafe.com"
+    ],
+    "facebook": "https://www.facebook.com/garconcafe",
+    "instagram": "https://www.instagram.com/garcon_cafe",
+    "linkedin": "https://www.linkedin.com/company/gar%C3%A7on-de-caf%C3%A9",
+    "twitter": "",
+    "youtube": "",
+    "tiktok": "",
+    "address": "Invalidenstraße 65, 10557 Berlin, Germany",
+    "rating": 4.8,
+    "reviews": 526,
+    "price": "",
+    "hours": {
+      "Monday": "8:30 AM–4:30 PM",
+      "Tuesday": "8:30 AM–4:30 PM",
+      "Wednesday": "8:30 AM–4:30 PM",
+      "Thursday(Christmas Eve)": "8:30 AM–4:30 PM Hours might differ",
+      "Friday(Christmas)": "8:30 AM–4:30 PM Hours might differ",
+      "Saturday(2nd Day of Christmas)": "Closed Hours might differ",
+      "Sunday": "Closed"
+    },
+    "latitude": 52.5254884,
+    "longitude": 13.3670035,
+    "plus_code": "G9G8+5R Berlin, Germany",
+    "maps_url": "https://www.google.com/maps/place/Gar%C3%A7on+de+Caf%C3%A9+-+Specialty+coffee+shop+-+Kaffee",
+    "source_query": "coffee shops in Berlin, Germany",
+    "is_demo": 0,
+    "analyzed_by": "本地规则",
+    "extra": {
+      "website_title": "Garçon de Café Coffee Shop in der Nähe vom Hauptbahnhof Berlin - Garçon de Café",
+      "website_description": "Endlich gibt es ein Café von Garçon de Café! Besuchen Sie uns in unserem wunderschönen Coffee Shop nur 160m vom Haupteingang des Berliner Hauptbahnhofs entfernt und lassen Sie sich von unserem freundlichen Barista eine leckere Kaffeespezialität zubereiten. AdresseIm Erdgeschoss des EDGE Workspaces GebäudesInvalidenstrasse 6510557 Berlin Unser Coffee Shop von Garçon de Café befindet sich im … „Garçon de Café Coffee Shop in der Nähe vom Hauptbahnhof Berlin“ weiterlesen",
+      "fetch_status": "ok",
+      "contact_pages": [
+        "https://www.garcondecafe.de/kontakt/",
+        "https://www.garcondecafe.de/impressum/"
+      ],
+      "outreach": {
+        "solution": "为Garçon de Café - Specialty coffee shop - Kaffee试点 AI 菜单咨询助手：从脱敏官网留言中整理顾客的餐饮偏好和到店时间，生成待办摘要。由员工核对后回复，试点期间记录每条咨询的处理时间和漏项。",
+        "pitch": "Garçon de Café - Specialty coffee shop - Kaffee您好！处理菜单咨询时，哪些信息最常需要反复确认？可以让 AI 先整理顾客的餐饮偏好和到店时间，再由您把关。方便用 15 分钟看一条模拟咨询的处理过程吗？",
+        "subject": "AI for menu inquiries at Garçon de Café - Specialty coffee shop - Kaffee",
+        "body": "Hello Garçon de Café - Specialty coffee shop - Kaffee team,\n\nCould an AI assistant help with menu inquiries? It could summarize menu preferences and expected visit times in a short note for your team to review before responding.\n\nWould you be open to a 15-minute demo using a sample inquiry?",
+        "source": "本地规则"
+      }
+    },
+    "created_at": "2026-12-21T12:47:59+00:00"
+  }
+]

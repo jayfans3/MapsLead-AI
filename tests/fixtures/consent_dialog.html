@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Consent</title></head>
+<body>
+  <div id="dialog" role="dialog">
+    <p>Before you continue</p>
+    <button id="accept" onclick="window.__clicked='accept'; document.getElementById('dialog').remove()">Accept all</button>
+    <button id="reject" onclick="window.__clicked='reject'; document.getElementById('dialog').remove()">Reject all</button>
+  </div>
+</body>
+</html>
