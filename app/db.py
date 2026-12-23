@@ -170,6 +170,22 @@ def init_db() -> None:
                 ts TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_auto_send_logs_rule ON auto_send_logs(rule_id, id);
+            CREATE TABLE IF NOT EXISTS mail_hook_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token TEXT NOT NULL,
+                task_id TEXT NOT NULL,
+                result_id INTEGER,
+                company TEXT NOT NULL DEFAULT '',
+                recipient TEXT NOT NULL DEFAULT '',
+                subject TEXT NOT NULL DEFAULT '',
+                ip TEXT NOT NULL DEFAULT '',
+                user_agent TEXT NOT NULL DEFAULT '',
+                referer TEXT NOT NULL DEFAULT '',
+                seen INTEGER NOT NULL DEFAULT 0 CHECK(seen IN (0, 1)),
+                ts TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_mail_hook_events_seen ON mail_hook_events(seen, id);
+            CREATE INDEX IF NOT EXISTS idx_mail_hook_events_task ON mail_hook_events(task_id, id);
             """
         )
 

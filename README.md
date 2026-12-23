@@ -29,6 +29,9 @@ app/
   schemas.py         请求模型 TaskCreate / SettingsUpdate
   db.py              SQLite（tasks / results / logs / mail_versions），短连接
   mail.py            邮件工作台、版本审批、反馈、话术库、发送 API
+  auto_send.py       行业自动发规则、调度器与指标聚合
+  keywords.py        行业关键词发现：Google 搜索建议 + 专业工具直达链接
+  hooks.py           邮件意向钩子：地址编码、公开回调与通知列表
   mail_content.py    草稿生成、模拟案例、规则预评与优化
   mail_accounts.py   发件邮箱账号配置（data/mail_accounts.json）与 SMTP 连接/发送
   ai.py              本地规则分析 + OpenAI 兼容 LLM 分析 + 连接测试
@@ -205,6 +208,14 @@ python scripts/export_demo.py
 4. Mail Task 审核区底部有「发件账号」下拉，默认选中默认账号。「发送邮件」把所选账号写成 From 直接发出：仅限当前版本已批准、未改动、且非演示的企业；发送成功会写入新版本并把反馈记为「已发送」，发送失败会提示原因且不改动稿件。
 5. 发送不等于客户回复，请仍需人工登记真实反馈；演示企业禁止外发。
 
+### 意向钩子（客户点击意向通知）
+
+1. 生成邮件草稿时，正文末尾/祝福语（如 `Best regards`）之前会自动插入一行钩子文案：`If you'd like to talk, click here to let us know: <钩子地址>`；优化稿件时若缺少钩子会补插，已包含则不重复。
+2. 钩子地址形如 `{PUBLIC_BASE_URL}/api/hook/<token>`，token 用 base64url 编码 `task_id:result_id` 并以本机 `data/hook_secret` 做 HMAC 签名，一条地址唯一对应某个任务中的某家企业。部署到公网时用环境变量 `PUBLIC_BASE_URL`（可带子路径）指定对外前缀，未设置默认 `http://127.0.0.1:8000`。
+3. 收件人点击链接或文字即记录一次意向回调，公开页面提示“已收到您的意向，我们将通知相关售前人员尽快与您联系。”。发送的 HTML 版本会把 `click here to let us know` 文字变成可点击链接。
+4. 后台右上角「意向通知」铃铛显示未读徽标，新回调到达时弹出提示；点击铃铛打开回调列表，显示企业、收件人、主题、时间、IP/UA、来源页与来源任务，并可「查看任务」。打开列表后未读清零。
+5. Mail Task 编辑器展示该企业的钩子地址和「复制钩子地址」按钮，可复制后粘贴到正文任意位置自由编辑。
+
 ## 导出字段（CSV / XLSX 固定 28 列）
 
 | # | 中文表头 | 说明 |
@@ -260,7 +271,7 @@ python scripts/export_demo.py
 | GET | `/api/tasks/{id}/logs?limit=300` | `{logs: [{id, ts, level, message}]}` |
 | GET | `/api/tasks/{id}/results?q=&limit=50&offset=0` | `{items: [Result], total, limit, offset}`，`q` 模糊搜索 |
 | GET | `/api/tasks/{id}/export?format=csv\|xlsx\|json` | 附件下载；无结果 400，任务不存在 404 |
-| GET | `/api/tasks/{id}/mail` | `{items: Candidate[]}`，全任务企业及当前 `mail`（未生成时为 `null`） |
+| GET | `/api/tasks/{id}/mail` | `{items: Candidate[]}`，全任务企业、当前 `mail`（未生成时为 `null`）与 `hook_url`（该企业的意向钩子地址） |
 | POST | `/api/tasks/{id}/mail` | `{"result_ids":[1,2]}` → `{items: Mail[]}`，跨任务整批拒绝 |
 | POST | `/api/tasks/{id}/mail/{result_id}` | 提交 `version` 和 `action`，返回最新 Mail；成功版本加一，过期返回 409，请刷新后核对 |
 | GET | `/api/mail/library` | `{items: Mail[]}`，每条附 `name` 和 `industry`，排除演示 |
@@ -268,6 +279,10 @@ python scripts/export_demo.py
 | PUT | `/api/mail/accounts` | `{"accounts":[...]}` 整体保存邮箱账号；`password` 留空表示沿用已保存的密码 |
 | POST | `/api/mail/accounts/test` | `{"account":{...}}` 测试 SMTP 连接与认证 → `{ok, message, latency_ms}`（不发信、不落盘） |
 | POST | `/api/tasks/{id}/mail/{result_id}/send` | `{"version":1,"account_id":"..."}` 用所选账号作发件人发送 → 最新 Mail；未批准/演示返回 400，版本过期返回 409 |
+| GET | `/api/auto-send/keywords?q=牙科` | Google 搜索建议相关词 + 专业工具链接：`{query, hl, gl, source("google"\|"local"), keywords, links, note}`；Google 不可达时自动退回本地扩展词；可选环境变量 `KEYWORD_PROXY` 指定代理 |
+| GET | `/api/hook/{token}` | 公开意向钩子：记录一次意向回调并返回“售前人员将联系您”确认页；无效 token 或任务/企业不存在返回 404 页面 |
+| GET | `/api/hooks/events?limit=100&offset=0&unread=false` | `{items, total, unseen}` 意向回调通知列表，每条含来源 `task_id`、`task_title`、`company`、`recipient`、`subject`、`ip`、`user_agent`、`referer`、`ts`、`seen` |
+| POST | `/api/hooks/events/seen` | 标记回调为已读（可传 `{"ids":[...]}`，缺省全部） → `{ok, marked, unseen}` |
 | GET | `/static/*` | 前端静态资源 |
 
 邮件操作示例：`{"version":1,"action":"approve"}`。`edit` 须同时提交 `recipient, subject, body, solution, pitch, example` 六个字符串；`optimize` 优化已保存内容；`approve` 要求单个有效邮箱和完整内容；`feedback` 仅限已批准稿，须附 `feedback`（`none / sent / positive / negative / meeting`）与字符串 `note`。

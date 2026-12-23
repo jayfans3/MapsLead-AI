@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="static/styles.css" onerror="this.onerror=null;this.href='styles.css'">
   <script src="static/mail.js" defer></script>
   <script src="static/auto_send.js" defer></script>
+  <script src="static/hooks.js" defer></script>
   <script src="static/app.js" defer onerror="this.onerror=null;var s=document.createElement('script');s.src='app.js';s.defer=true;document.body.appendChild(s);"></script>
 </head>
 <body>
@@ -35,6 +36,11 @@
           <span class="pill-dot" aria-hidden="true"></span>
           <span id="llmStatusText">AI 引擎：加载中…</span>
         </span>
+        <button type="button" class="btn btn-outline btn-sm hook-bell" id="hookBell" aria-haspopup="dialog" title="客户意向回调通知">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>
+          <span>意向通知</span>
+          <span class="hook-badge" id="hookBadge" hidden>0</span>
+        </button>
         <button type="button" class="btn btn-outline btn-sm settings-btn" id="openSettingsBtn" aria-haspopup="dialog">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3"></circle>
@@ -351,6 +357,14 @@
             <datalist id="mtAddresses"></datalist>
             <label>英文主题<input type="text" id="mtSubject" lang="en"></label>
             <label>英文正文<textarea id="mtBody" rows="12" lang="en"></textarea></label>
+            <div class="mt-hook">
+              <label for="mtHookUrl">意向钩子地址 · 点击即表示对方有意向交谈</label>
+              <div class="mt-hook-row">
+                <input type="text" id="mtHookUrl" readonly spellcheck="false" aria-label="意向钩子地址">
+                <button class="btn btn-outline btn-sm" id="mtCopyHook" type="button">复制钩子地址</button>
+              </div>
+              <p class="hint">生成稿件时已自动插入正文末尾/祝福语之前；可复制后粘贴到正文任意位置自由编辑。</p>
+            </div>
             <button class="btn btn-outline btn-sm" id="mtCopy">复制邮件</button>
           </div>
           <div class="mt-stack">
@@ -401,6 +415,14 @@
         <input type="text" id="asIndustry" list="asIndustries" maxlength="80" required placeholder="例如：牙科">
         <datalist id="asIndustries"></datalist>
       </label>
+      <div class="as-kw" id="asKwBox">
+        <div class="as-kw-head">
+          <button type="button" class="btn btn-outline btn-sm" id="asFindKeywords">Google 相关关键词</button>
+          <span class="hint" id="asKwStatus">输入行业后自动查询 Google 搜索建议</span>
+        </div>
+        <div class="as-kw-list" id="asKwList" hidden></div>
+        <div class="as-kw-links" id="asKwLinks" hidden></div>
+      </div>
       <div class="field-row">
         <label>定时方式
           <select id="asSchedule">
@@ -427,6 +449,10 @@
         <select id="asAccount" aria-describedby="asAccountHint"></select>
       </label>
       <p class="hint" id="asAccountHint">留空使用默认发件账号。自动发仅处理真实企业，草稿按规则预评达标后自动批准并发出；负反馈企业自动排除。</p>
+      <p class="hint as-account-empty" id="asAccountEmpty" hidden>
+        尚未配置发件邮箱账号，自动发无法发送。
+        <button type="button" class="btn btn-outline btn-sm" id="asGoAccounts">去设置添加发件账号</button>
+      </p>
       <div id="asFormMsg" role="status"></div>
       <div class="as-dialog-foot">
         <button type="button" class="btn btn-ghost" id="asCancel">取消</button>
@@ -441,6 +467,16 @@
       <button type="button" class="icon-btn" id="asLogClose" aria-label="关闭">×</button>
     </header>
     <div id="asLogBody" class="as-log-body"></div>
+  </dialog>
+
+  <!-- ============================== 意向回调通知弹窗 ============================== -->
+  <dialog id="hookModal" aria-labelledby="hookTitle" aria-modal="true">
+    <header class="as-dialog-head">
+      <h2 id="hookTitle" tabindex="-1">客户意向回调</h2>
+      <button type="button" class="icon-btn" id="hookClose" aria-label="关闭意向通知">×</button>
+    </header>
+    <p class="hook-hint">客户点击邮件里的钩子链接或文字即记录一次意向回调；点击「查看任务」可跳到来源任务。</p>
+    <div id="hookList" class="hook-list"></div>
   </dialog>
 
   <!-- ============================== 详情弹窗 ============================== -->

@@ -35,6 +35,8 @@ from .exporter import export_csv, export_json, export_xlsx
 from .manager import TaskManager
 from .mail import router as mail_router
 from .auto_send import AutoSendScheduler, router as auto_send_router
+from .keywords import router as keywords_router
+from .hooks import router as hooks_router
 from .schemas import SettingsTest, SettingsUpdate, TaskCreate
 
 logger = logging.getLogger("mapslead.main")
@@ -149,6 +151,8 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title=APP_NAME, version=VERSION, lifespan=lifespan)
 app.include_router(mail_router)
 app.include_router(auto_send_router)
+app.include_router(keywords_router)
+app.include_router(hooks_router)
 
 # Windows registry may map .js to text/plain; force correct MIME types before StaticFiles mounts.
 mimetypes.add_type("text/javascript", ".js")

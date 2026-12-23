@@ -15,7 +15,7 @@ from typing import Annotated, Callable, Literal
 from fastapi import APIRouter, Body, HTTPException, Path
 from pydantic import BaseModel, Field
 
-from . import db, mail_accounts, mail_content
+from . import db, hooks, mail_accounts, mail_content
 from .schemas import MailAccountList, MailAccountTest, SendMail
 
 router = APIRouter(prefix="/api", tags=["Mail"])
@@ -121,6 +121,7 @@ def candidates(task_id: str) -> dict:
             item[key] = item[key] or ""
         item["is_demo"] = int(task["mode"] == "demo" or bool(item["is_demo"]))
         item["mail"] = _read(row) if row["payload"] else None
+        item["hook_url"] = hooks.hook_url(task_id, item["id"])
         items.append(item)
     return {"items": items}
 
@@ -145,7 +146,7 @@ def ensure_draft(conn, task_id: str, result_id: int) -> dict:
     if row["payload"]:
         return _read(row)
     place = _place(row)
-    mail = _draft(place, mail_content.generate(place), 1)
+    mail = _draft(place, mail_content.generate(place, hooks.hook_url(task_id, result_id)), 1)
     _write(conn, mail)
     return mail
 
@@ -229,7 +230,8 @@ def generate_batch(task_id: str, body: Batch) -> dict:
                 items.append(_read(row))
             else:
                 place = _place(row)
-                mail = _draft(place, mail_content.generate(place), 1)
+                mail = _draft(place, mail_content.generate(
+                    place, hooks.hook_url(task_id, result_id)), 1)
                 _write(conn, mail)
                 items.append(mail)
     return {"items": items}
@@ -251,7 +253,8 @@ def change_mail(task_id: str, result_id: Annotated[int, Path(gt=0, le=MAX_ID)],
         if body.action in ("edit", "optimize"):
             place = _place(row)
             fields = (body.model_dump() if body.action == "edit"
-                      else mail_content.optimize(place, {key: old[key] for key in EDIT_FIELDS}))
+                      else mail_content.optimize(place, {key: old[key] for key in EDIT_FIELDS},
+                                                 hooks.hook_url(task_id, result_id)))
             mail = _draft(place, fields, mail["version"])
             archive = old["status"] == "approved" and (old["feedback"] != "none" or bool(old["note"]))
         elif body.action == "approve":

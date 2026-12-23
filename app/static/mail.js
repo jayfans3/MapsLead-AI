@@ -223,6 +223,8 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
       h('strong', { text: `${demo(row) ? '演示 · ' : ''}${statuses[m.status]} · v${m.version} · ${row.industry}` }),
       h('p', { text: [row.address, ...row.ai_opportunities].filter(Boolean).join(' · ') }));
     fill(Object.fromEntries(fields.map(k => [k, m[k]])));
+    ui('HookUrl').value = row.hook_url || '';
+    ui('CopyHook').disabled = !row.hook_url;
     ui('Score').replaceChildren(
       h('strong', { text: `规则预评 ${m.score} / 100 · 非真实成效` }),
       h('div', {}, Object.entries(weights).map(([key, max]) => h('span', { text: `${key} ${m.scores[key]}/${max}` }))),
@@ -340,6 +342,10 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
     controls();
   };
   ui('Copy').onclick = () => copy(mailText(values()));
+  ui('CopyHook').onclick = () => {
+    const url = ui('HookUrl').value.trim();
+    if (url) copy(url);
+  };
   ui('Save').onclick = () => run(() => update('edit', values()));
   ui('Optimize').onclick = () => run(() => update('optimize'));
   ui('Approve').onclick = () => run(() => update('approve'));

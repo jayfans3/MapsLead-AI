@@ -38,6 +38,27 @@ _INVITE = re.compile(
 _CLAIM = re.compile(r"\d\s*[%％]|保证业绩|成功案例|真实案例|翻倍|\b(?:guaranteed|doubled|tripled|we helped|we achieved)\b", re.I)
 _SAMPLE = re.compile(r"\b(?:hypothetical|simulated|illustrative|mock|fictional) (?:example|scenario|inquiry|note|case)\b", re.I)
 _CTA = "Would you be open to a 15-minute demo using a sample inquiry?"
+_HOOK_MARK = "/api/hook/"
+_CLOSING = re.compile(r"(?im)^(?:best(?: regards)?|warm regards|regards|thanks|many thanks|sincerely|cheers)[,! ]*$")
+
+
+def hook_line(hook_url: str) -> str:
+    """邮件结尾的意向钩子句；点击链接或文字即表示对方有意向交谈。"""
+    return f"If you'd like to talk, click here to let us know: {hook_url}"
+
+
+def _with_hook(body: str, hook_url: str = "") -> str:
+    """在正文末尾的祝福语/署名之前插入钩子；已含钩子时不重复插入。"""
+    url = (hook_url or "").strip()
+    if not url or url in body or _HOOK_MARK in body:
+        return body
+    line = hook_line(url)
+    closing = _CLOSING.search(body)
+    if closing:
+        head = body[:closing.start()].rstrip()
+        tail = body[closing.start():].lstrip()
+        return "\n\n".join(part for part in (head, line, tail) if part)
+    return f"{body.rstrip()}\n\n{line}" if body.strip() else line
 
 
 def _case(place):
@@ -70,7 +91,7 @@ def _with_sample(body, note):
     return _insert(body, f"Hypothetical example: AI could draft this note for review: “{note}.”")
 
 
-def generate(place: dict) -> dict:
+def generate(place: dict, hook_url: str = "") -> dict:
     extra = place.get("extra") or {}
     draft = ai.outreach_for(place, extra.get("outreach"))
     if _CLAIM.search(" ".join(draft.values())):
@@ -88,7 +109,7 @@ def generate(place: dict) -> dict:
         })
     return {
         "recipient": next((e.strip() for e in place.get("emails") or [] if isinstance(e, str) and e.strip()), ""),
-        "subject": draft["subject"], "body": _with_sample(draft["body"], note),
+        "subject": draft["subject"], "body": _with_hook(_with_sample(draft["body"], note), hook_url),
         "solution": draft["solution"], "pitch": draft["pitch"],
         "example": f"模拟案例：客户留言“{inquiry}”。AI 提取需求和待确认项，生成摘要，交由{action}。",
     }
@@ -145,8 +166,8 @@ def evaluate(place: dict, mail: dict) -> dict:
     return {"score": sum(scores.values()), "scores": scores, "suggestions": suggestions}
 
 
-def optimize(place: dict, mail: dict) -> dict:
-    base = generate(place)
+def optimize(place: dict, mail: dict, hook_url: str = "") -> dict:
+    base = generate(place, hook_url)
     result = {key: mail.get(key) if (mail.get(key) or "").strip() else value for key, value in base.items()}
     scores = evaluate(place, result)["scores"]
     if scores["可实施性"] < 20 or scores["匹配度"] < 20:
@@ -167,5 +188,5 @@ def optimize(place: dict, mail: dict) -> dict:
     body = _with_sample(body, _case(place)[2])
     if not _INVITE.search(body):
         body = _insert(body, _CTA)
-    result["body"] = body
+    result["body"] = _with_hook(body, hook_url)
     return result

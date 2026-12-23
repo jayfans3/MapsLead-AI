@@ -2505,6 +2505,10 @@
     mailTask = window.initMailTask?.({ $, h, apiFetch, mailtoHref, current: () => state.selectedTask });
     $('mailTaskBtn').disabled = !mailTask;
     window.initAutoSend?.({ $, h, apiFetch, toast });
+    window.initHooks?.({
+      $, h, apiFetch, toast,
+      openTask: function (id) { selectTask(id, { force: true }); },
+    });
     setLogsCollapsed(false);
     updateQueryPreview();
     updateExportButtons();

@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import html as html_lib
 import json
 import re
 import secrets
@@ -249,6 +250,37 @@ def test_connection(account: dict) -> tuple[bool, str]:
     return True, f"连接与认证成功：{_describe(account)}{note}"
 
 
+_LINK_TOKEN = re.compile(
+    r"click here to let us know:\s*(?P<hook>https?://[^\s<>\"']+)"
+    r"|(?P<url>https?://[^\s<>\"']+)",
+    re.I,
+)
+
+
+def _html_body(body: str) -> str:
+    """把纯文本正文转为简单 HTML：钩子文字与普通网址都可点击。"""
+    parts: list[str] = []
+    pos = 0
+    for match in _LINK_TOKEN.finditer(body):
+        parts.append(html_lib.escape(body[pos:match.start()]))
+        if match.group("hook"):
+            url = html_lib.escape(match.group("hook"), quote=True)
+            parts.append(f'<a href="{url}">click here to let us know</a>')
+        else:
+            raw = match.group("url")
+            url = html_lib.escape(raw, quote=True)
+            parts.append(f'<a href="{url}">{html_lib.escape(raw)}</a>')
+        pos = match.end()
+    parts.append(html_lib.escape(body[pos:]))
+    text = "".join(parts).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>\n")
+    return (
+        '<!doctype html><html><head><meta charset="utf-8"></head>'
+        "<body style=\"margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,"
+        "'Segoe UI',Arial,sans-serif;font-size:15px;line-height:1.6;color:#1f2937\">"
+        f"<div>{text}</div></body></html>"
+    )
+
+
 def build_message(account: dict, mail: dict) -> EmailMessage:
     message = EmailMessage()
     display = str(account.get("name") or account.get("email") or "").strip()
@@ -259,7 +291,10 @@ def build_message(account: dict, mail: dict) -> EmailMessage:
     message["To"] = str(mail.get("recipient") or "").strip()
     subject = re.sub(r"[\r\n]+", " ", str(mail.get("subject") or "")).strip()
     message["Subject"] = subject
-    message.set_content(str(mail.get("body") or ""))
+    body = str(mail.get("body") or "")
+    message.set_content(body)
+    if "http://" in body or "https://" in body:
+        message.add_alternative(_html_body(body), subtype="html")
     return message
 
 
