@@ -11,6 +11,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
   const selected = new Set();
   let task, path, row, incoming, busy, stale;
   let items = [], filtered = [];
+  let accounts = [];
 
   const post = (url, json) => apiFetch(url, { method: 'POST', json });
   const message = (text = '', error = false) => {
@@ -60,6 +61,40 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
     items = data.items;
     renderRows();
   }
+
+  /** 读取已配置的发件邮箱账号，供“发件账号”下拉使用。 */
+  async function loadAccounts() {
+    try {
+      const data = await apiFetch('/api/mail/accounts');
+      accounts = (data && data.items) || [];
+    } catch (e) {
+      accounts = [];
+    }
+    renderSenders();
+  }
+
+  function renderSenders() {
+    const previous = ui('Sender').value;
+    const options = [h('option', {
+      value: '',
+      text: accounts.length ? '选择发件账号…' : '尚未配置发件邮箱（请在设置中添加）',
+    })];
+    for (const account of accounts) {
+      options.push(h('option', {
+        value: account.id,
+        text: `${account.name || account.email} · ${account.email}`,
+      }));
+    }
+    ui('Sender').replaceChildren(...options);
+    if (accounts.some(account => account.id === previous)) ui('Sender').value = previous;
+    else {
+      const preferred = accounts.find(account => account.is_default) || accounts[0];
+      ui('Sender').value = preferred ? preferred.id : '';
+    }
+    if (row && row.mail) controls();
+  }
+
+  const senderAccount = () => accounts.find(account => account.id === ui('Sender').value) || null;
 
   function count() {
     ui('Count').textContent = `匹配 ${filtered.length} / ${items.length} 家 · 已选 ${selected.size}`;
@@ -169,10 +204,15 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
     ui('Register').disabled = !feedbackChanged();
     ui('Advice').hidden = ui('Feedback').value !== 'negative';
     ui('Open').disabled = stale || dirty || !approved || demo(row) || !link(m);
+    const sender = senderAccount();
+    ui('Send').disabled = stale || dirty || !approved || invalid || demo(row) || !sender;
     ui('Notice').textContent = [
       demo(row) ? '演示企业禁止外发。' : '',
       stale ? '版本已失效。' : dirty ? '修改未保存，预评分对应上次保存版本。' : !approved ? '待人工审核。' : '',
-      invalid ? '请填写全部内容和一个有效邮箱。' : !dirty && !link(m) ? '邮件过长或含特殊字符，请复制邮件。' : '',
+      invalid ? '请填写全部内容和一个有效邮箱。' : !dirty && !link(m) ? '邮件较长或含特殊字符，本机邮箱打不开时可复制或直接发送。' : '',
+      !accounts.length ? '尚未配置发件邮箱，请在设置中添加邮箱账号。' : '',
+      !sender && accounts.length ? '请选择用于本次发送的发件账号。' : '',
+      m.sent_from ? `本版本已由 ${m.sent_from} 发送过（${m.sent_at || '时间未知'}），再次发送会再发一封。` : '',
       feedbackChanged() ? '反馈尚未登记，请先登记或还原反馈再改稿。' : '',
     ].join('');
   }
@@ -213,6 +253,22 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
     if (!url || changed() || current()?.id !== task.id || !dialog.open) return '请重新选择任务并核对邮件。';
     window.location.href = url;
     return '已请求打开邮箱，未自动发送。请在客户端手动确认。';
+  }
+
+  async function sendMail() {
+    controls();
+    if (ui('Send').disabled) return;
+    const account = senderAccount();
+    if (!account) throw new Error('请先选择发件账号');
+    if (current()?.id !== task.id || !dialog.open) throw new Error('请重新选择任务并核对邮件。');
+    // 后端会校验版本、审核状态与演示限制；过期返回 409。
+    const mail = await post(`${path}/${row.id}/send`, {
+      version: row.mail.version,
+      account_id: account.id,
+    });
+    row.mail = mail;
+    renderEditor();
+    return `已用 ${account.name || account.email} 发送，请在客户邮箱确认回信并登记反馈。`;
   }
 
   async function copy(text) {
@@ -289,6 +345,8 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
   ui('Approve').onclick = () => run(() => update('approve'));
   ui('Register').onclick = () => run(() => update('feedback', { feedback: ui('Feedback').value, note: ui('Note').value }));
   ui('Open').onclick = () => run(openMailbox);
+  ui('Send').onclick = () => run(sendMail);
+  ui('Sender').onchange = () => { if (row && row.mail) controls(); };
 
   function open(id, draft, edited) {
     task = current();
@@ -299,6 +357,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
     dialog.showModal();
     list();
     run(async () => {
+      await loadAccounts();
       await load();
       if (id != null) return review(items.find(c => c.id === id), draft, edited);
     });

@@ -14,6 +14,8 @@ DATA_DIR = Path(os.getenv("MAPS_DATA_DIR", str(BASE_DIR / "data")))
 EXAMPLES_DIR = BASE_DIR / "examples"
 DB_PATH = DATA_DIR / "app.db"
 SETTINGS_PATH = DATA_DIR / "settings.json"
+# 发件邮箱账号（与 LLM 配置分开存放，含密码，仅本机可见）
+MAIL_ACCOUNTS_PATH = DATA_DIR / "mail_accounts.json"
 
 APP_NAME = "MapsLead AI"
 VERSION = "1.0.0"

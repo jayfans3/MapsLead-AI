@@ -14,6 +14,8 @@
     health: '/api/health',
     settings: '/api/settings',
     settingsTest: '/api/settings/test',
+    mailAccounts: '/api/mail/accounts',
+    mailAccountsTest: '/api/mail/accounts/test',
     tasks: '/api/tasks',
   };
 
@@ -373,6 +375,9 @@
     settingsLoaded: false,
     settingsTesting: false,
     settingsSaving: false,
+    mailAccounts: [],
+    mailAccountsLoaded: false,
+    mailAccountDraft: null,
     lastFocusBeforeModal: null,
     logsNearBottom: true,
   };
@@ -400,6 +405,8 @@
       'settingsModal', 'settingsStatus', 'presetSelect', 'baseUrlInput', 'modelInput',
       'apiKeyInput', 'apiKeyHint', 'settingsTestResult', 'settingsTestBtn', 'settingsClearBtn',
       'settingsCancelBtn', 'settingsSaveBtn', 'settingsCloseBtn',
+      'maList', 'maForm', 'maName', 'maEmail', 'maProtocol', 'maHost', 'maPort', 'maUsername',
+      'maPassword', 'maDefault', 'maAdd', 'maSave', 'maTest', 'maCancel', 'maDelete', 'maTestResult',
       'toastContainer',
     ];
     ids.forEach(function (id) { dom[id] = $(id); });
@@ -1786,6 +1793,8 @@
     state.settingsLoaded = false;
     dom.presetSelect.value = '';
     dom.baseUrlInput.value = dom.modelInput.value = dom.apiKeyInput.value = '';
+    closeMailAccountForm();
+    loadMailAccounts();
     syncSettingsControls();
     try {
       const s = await apiFetch(API.settings);
@@ -1885,6 +1894,177 @@
     } finally {
       state.settingsSaving = false;
       syncSettingsControls();
+    }
+  }
+
+  // ====================================================================== 发件邮箱账号
+  const MA_PORTS = { smtps: 465, smtp: 587, smtp_plain: 25 };
+  let maLastProtocol = 'smtp';
+
+  function mailAccountPayload() {
+    const port = Number(dom.maPort.value);
+    const draft = state.mailAccountDraft || {};
+    return {
+      id: asString(draft.id),
+      name: dom.maName.value.trim(),
+      email: dom.maEmail.value.trim(),
+      protocol: dom.maProtocol.value,
+      host: dom.maHost.value.trim(),
+      port: Number.isFinite(port) && port > 0 ? port : null,
+      username: dom.maUsername.value.trim(),
+      password: dom.maPassword.value,
+      is_default: !!dom.maDefault.checked,
+    };
+  }
+
+  function accountStub(account) {
+    // 密码留空表示沿用已保存的密码，服务端不会清空。
+    return {
+      id: asString(account.id), name: asString(account.name), email: asString(account.email),
+      protocol: asString(account.protocol) || 'smtp', host: asString(account.host),
+      port: Number(account.port) || MA_PORTS[account.protocol] || 587,
+      username: asString(account.username), password: '', is_default: !!account.is_default,
+    };
+  }
+
+  function renderMailAccounts() {
+    const items = state.mailAccounts || [];
+    if (!items.length) {
+      dom.maList.replaceChildren(h('p', { class: 'hint', text: '尚未配置发件邮箱账号，发送功能不可用。' }));
+      return;
+    }
+    dom.maList.replaceChildren(...items.map(function (account) {
+      const detail = [account.email, account.protocol_label || account.protocol,
+        account.host + ':' + account.port, account.username].filter(Boolean).join(' · ');
+      return h('div', { class: 'ma-item' },
+        h('div', { class: 'ma-item-main' },
+          h('strong', { text: account.name || account.email }),
+          h('small', { text: detail }),
+          account.has_password ? null : h('small', { class: 'ma-warn', text: '未设置密码，将跳过登录' }),
+          account.is_default ? h('span', { class: 'badge', text: '默认' }) : null),
+        h('button', {
+          class: 'btn btn-outline btn-sm', text: '编辑',
+          on: { click: function () { openMailAccountForm(account); } },
+        }));
+    }));
+  }
+
+  function openMailAccountForm(account) {
+    state.mailAccountDraft = account ? Object.assign({}, account) : null;
+    dom.maName.value = account ? asString(account.name) : '';
+    dom.maEmail.value = account ? asString(account.email) : '';
+    dom.maProtocol.value = account ? (asString(account.protocol) || 'smtp') : 'smtp';
+    maLastProtocol = dom.maProtocol.value;
+    dom.maHost.value = account ? asString(account.host) : '';
+    dom.maPort.value = account && account.port ? account.port : MA_PORTS[dom.maProtocol.value];
+    dom.maUsername.value = account ? asString(account.username) : '';
+    dom.maPassword.value = '';
+    dom.maDefault.checked = account ? !!account.is_default : !(state.mailAccounts || []).length;
+    dom.maDelete.hidden = !(account && account.id);
+    dom.maForm.hidden = false;
+    dom.maTestResult.hidden = true;
+    dom.maTestResult.textContent = '';
+    dom.maEmail.focus();
+  }
+
+  function closeMailAccountForm() {
+    state.mailAccountDraft = null;
+    dom.maForm.hidden = true;
+    dom.maTestResult.hidden = true;
+  }
+
+  async function loadMailAccounts() {
+    state.mailAccountsLoaded = false;
+    renderMailAccounts();
+    try {
+      const data = await apiFetch(API.mailAccounts);
+      state.mailAccounts = (data && data.items) || [];
+    } catch (err) {
+      state.mailAccounts = [];
+      if (!dom.settingsModal.hidden) toast(err.message || '读取邮箱账号失败', 'error');
+    } finally {
+      state.mailAccountsLoaded = true;
+      renderMailAccounts();
+    }
+  }
+
+  function mailAccountProblem(payload) {
+    if (!payload.email || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(payload.email)) return '请填写有效的发件邮箱。';
+    if (!payload.host || /\s/.test(payload.host)) return '请填写 SMTP 服务器地址。';
+    if (!payload.port || payload.port < 1 || payload.port > 65535) return '请填写 1–65535 之间的端口。';
+    return '';
+  }
+
+  async function saveMailAccount() {
+    const payload = mailAccountPayload();
+    const problem = mailAccountProblem(payload);
+    if (problem) {
+      toast(problem, 'warning');
+      return;
+    }
+    const list = (state.mailAccounts || []).map(accountStub);
+    const draft = state.mailAccountDraft;
+    const entry = {
+      id: payload.id, name: payload.name, email: payload.email, protocol: payload.protocol,
+      host: payload.host, port: payload.port, username: payload.username,
+      password: payload.password, is_default: payload.is_default,
+    };
+    const index = draft && draft.id ? list.findIndex(function (a) { return a.id === draft.id; }) : -1;
+    if (index >= 0) list[index] = entry;
+    else list.push(entry);
+    try {
+      const data = await apiFetch(API.mailAccounts, { method: 'PUT', json: { accounts: list } });
+      state.mailAccounts = (data && data.items) || [];
+      closeMailAccountForm();
+      renderMailAccounts();
+      toast('邮箱账号已保存', 'success');
+    } catch (err) {
+      toast(err.message || '保存邮箱账号失败', 'error');
+    }
+  }
+
+  async function deleteMailAccount() {
+    const draft = state.mailAccountDraft;
+    if (!draft || !draft.id) return;
+    if (!window.confirm('确定删除邮箱账号「' + (draft.name || draft.email) + '」？')) return;
+    const list = (state.mailAccounts || []).filter(function (a) { return a.id !== draft.id; }).map(accountStub);
+    try {
+      const data = await apiFetch(API.mailAccounts, { method: 'PUT', json: { accounts: list } });
+      state.mailAccounts = (data && data.items) || [];
+      closeMailAccountForm();
+      renderMailAccounts();
+      toast('邮箱账号已删除', 'success');
+    } catch (err) {
+      toast(err.message || '删除邮箱账号失败', 'error');
+    }
+  }
+
+  async function testMailAccount() {
+    const payload = mailAccountPayload();
+    const problem = mailAccountProblem(payload);
+    if (problem) {
+      toast(problem, 'warning');
+      return;
+    }
+    dom.maTest.disabled = true;
+    dom.maTestResult.hidden = false;
+    dom.maTestResult.className = 'settings-test is-pending';
+    dom.maTestResult.textContent = '正在测试 SMTP 连接，请稍候…';
+    try {
+      const res = (await apiFetch(API.mailAccountsTest, { method: 'POST', json: { account: payload } })) || {};
+      const ok = !!res.ok;
+      const latency = toFiniteNumber(res.latency_ms);
+      const msg = asString(res.message).trim() || (ok ? '连接正常' : '未知错误');
+      dom.maTestResult.className = 'settings-test ' + (ok ? 'is-ok' : 'is-err');
+      dom.maTestResult.textContent = (ok ? '连接成功' : '连接失败') + '：' + msg +
+        (latency !== null ? '（耗时 ' + Math.round(latency) + ' ms）' : '');
+      toast(ok ? '邮箱连接测试成功' : '邮箱连接测试失败', ok ? 'success' : 'error');
+    } catch (err) {
+      dom.maTestResult.className = 'settings-test is-err';
+      dom.maTestResult.textContent = '测试失败：' + (err.message || '无法连接后端服务');
+      toast(err.message || '测试邮箱连接失败', 'error');
+    } finally {
+      dom.maTest.disabled = false;
     }
   }
 
@@ -2238,6 +2418,16 @@
     dom.settingsSaveBtn.addEventListener('click', saveSettings);
     dom.settingsTestBtn.addEventListener('click', testSettings);
     dom.settingsClearBtn.addEventListener('click', clearApiKey);
+    dom.maAdd.addEventListener('click', function () { openMailAccountForm(null); });
+    dom.maSave.addEventListener('click', saveMailAccount);
+    dom.maTest.addEventListener('click', testMailAccount);
+    dom.maCancel.addEventListener('click', closeMailAccountForm);
+    dom.maDelete.addEventListener('click', deleteMailAccount);
+    dom.maProtocol.addEventListener('change', function () {
+      const port = Number(dom.maPort.value);
+      if (!port || port === MA_PORTS[maLastProtocol]) dom.maPort.value = MA_PORTS[dom.maProtocol.value];
+      maLastProtocol = dom.maProtocol.value;
+    });
 
     dom.presetSelect.addEventListener('change', function () {
       const id = dom.presetSelect.value;

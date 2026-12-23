@@ -1,14 +1,17 @@
-"""Task-scoped, locally reviewed drafts. No mail transport."""
+"""Task-scoped, locally reviewed drafts. No automatic sending; SMTP only for approved live drafts."""
 from __future__ import annotations
 
+import asyncio
 import json
 import re
+import time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Path
 from pydantic import BaseModel, Field
 
-from . import db, mail_content
+from . import db, mail_accounts, mail_content
+from .schemas import MailAccountList, MailAccountTest, SendMail
 
 router = APIRouter(prefix="/api", tags=["Mail"])
 MAX_ID = 2**63 - 1
@@ -191,3 +194,79 @@ def library() -> dict:
             items.append(dict(mail, name=row["name"] or "", industry=row["industry"] or ""))
     items.sort(key=lambda m: (m["feedback"] in ("meeting", "positive"), m["score"]), reverse=True)
     return {"items": items}
+
+
+# ------------------------------------------------------------------ 发件邮箱账号
+
+@router.get("/mail/accounts")
+def list_accounts() -> dict:
+    """已配置的邮箱账号列表（不含密码，仅打码结果）。"""
+    return {"items": mail_accounts.public_accounts()}
+
+
+@router.put("/mail/accounts")
+def put_accounts(body: MailAccountList) -> dict:
+    """整体保存邮箱账号；password 留空表示沿用已保存的密码。"""
+    try:
+        mail_accounts.save_accounts([item.model_dump() for item in body.accounts])
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"items": mail_accounts.public_accounts()}
+
+
+@router.post("/mail/accounts/test")
+async def test_account(body: MailAccountTest) -> dict:
+    """测试 SMTP 连接与认证，不发送邮件、不落盘。"""
+    try:
+        account = mail_accounts.resolve(body.account.model_dump())
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    started = time.perf_counter()
+    ok, message = await asyncio.to_thread(mail_accounts.test_connection, account)
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    return {"ok": bool(ok), "message": message, "latency_ms": latency_ms}
+
+
+# ------------------------------------------------------------------ 发送
+
+@router.post("/tasks/{task_id}/mail/{result_id}/send")
+async def send_mail(task_id: str, result_id: Annotated[int, Path(gt=0, le=MAX_ID)],
+                    body: SendMail) -> dict:
+    """用选定的发件账号发送已批准的正式邮件；演示数据禁止外发。"""
+    account = mail_accounts.find(body.account_id)
+    if not account:
+        raise HTTPException(404, "发件账号不存在，请在设置中添加邮箱账号。")
+    # 发送期间保持写事务：版本校验、实际发信与新版本写入要么全成、要么全不成，
+    # 避免"已发出但没记录"或"记录了但没发出"。SMTP 超时上限 20 秒。
+    with db._db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(_SELECT, (task_id, result_id)).fetchone()
+        if not row or not row["payload"]:
+            raise HTTPException(404, "任务中不存在指定邮件")
+        task = conn.execute("SELECT mode FROM tasks WHERE id=?", (task_id,)).fetchone()
+        old = _read(row)
+        if old["version"] != body.version:
+            raise HTTPException(409, "邮件已更新，请刷新后再发送")
+        if old["status"] != "approved":
+            raise HTTPException(400, "仅已批准的邮件可以发送，请先审核并批准当前版本。")
+        place = _place(row)
+        if (task and task["mode"] == "demo") or place.get("is_demo"):
+            raise HTTPException(400, "演示数据禁止外发。")
+        _validate_approval(old)
+        try:
+            await asyncio.to_thread(mail_accounts.send_message, account, old)
+        except mail_accounts.MailSendError as error:
+            raise HTTPException(502, str(error)) from None
+        note = f"由 {account.get('email')} 发送"
+        if old.get("note"):
+            note = f"{old['note']}；{note}"
+        mail = dict(old, version=old["version"] + 1, note=note,
+                    sent_from=account.get("email", ""), sent_at=db.now_iso())
+        if mail.get("feedback", "none") == "none":
+            mail["feedback"] = "sent"
+        conn.execute(
+            "DELETE FROM mail_versions WHERE result_id=? AND version=? AND current=1",
+            (result_id, old["version"]),
+        )
+        _write(conn, mail)
+    return mail

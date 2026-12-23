@@ -1,6 +1,8 @@
 """Pydantic schemas for the HTTP API."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -61,3 +63,30 @@ class SettingsTest(BaseModel):
     base_url: str | None = None
     model: str | None = None
     api_key: str | None = None
+
+
+class MailAccount(BaseModel, extra="forbid"):
+    """一个发件邮箱账号；password 留空表示沿用已保存的密码。"""
+    id: str = ""
+    name: str = ""
+    email: str = ""
+    protocol: Literal["smtp", "smtps", "smtp_plain"] = "smtp"
+    host: str = ""
+    port: int | None = Field(default=None, ge=1, le=65535)
+    username: str = ""
+    password: str = ""
+    is_default: bool = False
+
+
+class MailAccountList(BaseModel, extra="forbid"):
+    accounts: list[MailAccount] = Field(default_factory=list, max_length=20)
+
+
+class MailAccountTest(BaseModel, extra="forbid"):
+    """测试用的账号字段（不落盘）；带 id 时可沿用已保存的密码。"""
+    account: MailAccount
+
+
+class SendMail(BaseModel, extra="forbid"):
+    version: int = Field(strict=True, gt=0)
+    account_id: str = Field(min_length=1, max_length=64)

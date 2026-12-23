@@ -347,10 +347,15 @@
           <button class="btn btn-outline" id="mtSave">保存并预评</button>
           <button class="btn btn-outline" id="mtOptimize">优化并重评</button>
           <button class="btn btn-primary" id="mtApprove">批准当前版本</button>
-          <button class="btn btn-primary" id="mtOpen">打开默认邮箱</button>
+        </div>
+        <div class="mt-bar mt-sender">
+          <label class="mt-sender-label" for="mtSender">发件账号</label>
+          <select id="mtSender" aria-describedby="mtSenderHint"></select>
+          <button class="btn btn-primary" id="mtSend">发送邮件</button>
+          <button class="btn btn-outline" id="mtOpen">用本机邮箱打开</button>
         </div>
         <p id="mtNotice" role="status"></p>
-        <p class="hint">修改或优化后需重新审核。打开邮箱不等于已发送，请核对后手动发送，并在下方登记。未打开时可复制邮件。</p>
+        <p class="hint" id="mtSenderHint">发送需先批准当前版本，并选择已配置的发件邮箱；发送后会在下方登记“已发送”。未配置邮箱时可复制邮件或用本机邮箱打开。</p>
         <fieldset id="mtRecord">
           <legend>手动登记反馈</legend>
           <div class="mt-bar">
@@ -390,8 +395,8 @@
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-describedby="settingsDesc">
       <div class="modal-header">
         <div class="modal-title-wrap">
-          <h2 id="settingsTitle" class="modal-title">AI 引擎设置</h2>
-          <p id="settingsDesc" class="modal-sub">配置 OpenAI 兼容的大模型接口；不配置时使用本地规则生成行业、定位与 AI 机会建议。</p>
+          <h2 id="settingsTitle" class="modal-title">设置</h2>
+          <p id="settingsDesc" class="modal-sub">配置 AI 引擎与发件邮箱账号；AI 引擎不配置时使用本地规则生成行业、定位与 AI 机会建议。</p>
         </div>
         <button type="button" class="icon-btn" id="settingsCloseBtn" aria-label="关闭设置">×</button>
       </div>
@@ -424,6 +429,67 @@
         </div>
         <div class="settings-test" id="settingsTestResult" role="status" aria-live="polite" hidden></div>
         <p class="hint">API Key 仅保存在本机 <code>data/settings.json</code>，界面与接口响应中只显示打码结果。</p>
+
+        <hr class="settings-sep">
+        <section class="settings-block" aria-labelledby="maHeading">
+          <h3 id="maHeading" class="settings-block-title">发件邮箱账号</h3>
+          <p class="hint">配置后可在 Mail Task 中选择发件邮箱，用它作为发件人直接发送已批准的邮件。演示数据禁止外发。点击“保存账号”立即生效，密码仅保存在本机 <code>data/mail_accounts.json</code>。</p>
+          <div id="maList" class="ma-list"></div>
+          <div id="maForm" class="ma-form" hidden>
+            <div class="field-row">
+              <div class="field">
+                <label for="maName">备注名称 <span class="label-hint">可选</span></label>
+                <input type="text" id="maName" placeholder="销售邮箱" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="maEmail">发件邮箱</label>
+                <input type="email" id="maEmail" placeholder="sales@example.com" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="maProtocol">协议 / 加密</label>
+                <select id="maProtocol">
+                  <option value="smtps">SMTPS · SSL/TLS（465）</option>
+                  <option value="smtp" selected>SMTP · STARTTLS（587）</option>
+                  <option value="smtp_plain">SMTP · 明文 / 本地中继（25）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="maHost">SMTP 服务器</label>
+                <input type="text" id="maHost" placeholder="smtp.example.com" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="maPort">端口</label>
+                <input type="number" id="maPort" min="1" max="65535" step="1" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="maUsername">用户名 <span class="label-hint">留空则用发件邮箱；无认证的中继请保持为空</span></label>
+                <input type="text" id="maUsername" placeholder="sales@example.com" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field">
+              <label for="maPassword">密码 / 授权码 <span class="label-hint">编辑时留空表示保持不变</span></label>
+              <input type="password" id="maPassword" autocomplete="new-password" spellcheck="false">
+            </div>
+            <div class="field field-check">
+              <label class="checkbox-label" for="maDefault">
+                <input type="checkbox" id="maDefault">
+                <span>设为默认发件账号</span>
+              </label>
+            </div>
+            <div class="ma-bar">
+              <button type="button" class="btn btn-outline btn-sm" id="maTest">测试连接</button>
+              <button type="button" class="btn btn-primary btn-sm" id="maSave">保存账号</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="maCancel">取消</button>
+              <button type="button" class="btn btn-ghost-danger btn-sm" id="maDelete">删除</button>
+            </div>
+            <div class="settings-test" id="maTestResult" role="status" aria-live="polite" hidden></div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="maAdd">添加邮箱账号</button>
+        </section>
       </div>
       <div class="modal-footer settings-footer">
         <button type="button" class="btn btn-outline" id="settingsTestBtn">测试连接</button>

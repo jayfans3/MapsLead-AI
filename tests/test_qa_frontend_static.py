@@ -137,11 +137,19 @@ def _routes() -> dict[str, set[str]]:
     import app.main as main
 
     out: dict[str, set[str]] = {}
-    for route in main.app.routes:
-        path = getattr(route, "path", None)
-        methods = getattr(route, "methods", None)
-        if path and methods:
-            out.setdefault(path, set()).update(methods)
+
+    def collect(routes):
+        for route in routes:
+            path = getattr(route, "path", None)
+            methods = getattr(route, "methods", None)
+            if path and methods:
+                out.setdefault(path, set()).update(methods)
+            # 新版 FastAPI 把 include_router 的路由收进嵌套路由对象，不再平铺。
+            original = getattr(route, "original_router", None)
+            if original is not None:
+                collect(original.routes)
+
+    collect(main.app.routes)
     return out
 
 

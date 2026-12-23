@@ -13,7 +13,7 @@ Google Maps 海外企业线索采集 + 官网邮箱/社媒富化 + AI 分析（�
 - **AI 分析**：
   - 默认直连内网免密模型；其他服务未配置 API Key 时使用**本地规则**（行业映射 + 口碑/线上基础定位 + 3–4 条结合门店信号的具体 AI 机会）；
   - 配置 API Key 后调用任意 **OpenAI 兼容**大模型（DeepSeek / OpenAI / 通义千问 / 自定义），严格 JSON 输出，失败自动回退本地规则。
-- **Mail Task**：从采集任务选择企业，批量生成草稿，逐封审核中文方案、模拟案例和英文邀约，手动登记反馈并复用优选话术。系统不会自动发信。
+- **Mail Task**：从采集任务选择企业，批量生成草稿，逐封审核中文方案、模拟案例和英文邀约，手动登记反馈并复用优选话术。可在「设置」中配置多个发件邮箱账号，审核后选择其中一个作为发件人直接发送；系统不自动发信、不自动收信。
 - **离线演示模式**：内置 12 家虚构海外企业（3 个查询 × 4 家），无需联网、无需 API Key，约 5–10 秒模拟完整抓取/富化/分析流程。
 - **任务队列**：单 worker 队列、实时进度与日志、支持取消（保留已入库结果）、服务重启自动把中断任务标记为失败。
 - **导出**：CSV（UTF-8 BOM）、XLSX（样式/冻结首行/筛选/列宽/换行/数值格式）、JSON（英文键，保留数组与对象），内置公式注入防护。
@@ -28,8 +28,9 @@ app/
   config.py          路径、LLM 设置读写（data/settings.json）、打码工具
   schemas.py         请求模型 TaskCreate / SettingsUpdate
   db.py              SQLite（tasks / results / logs / mail_versions），短连接
-  mail.py            邮件工作台、版本审批、反馈和话术库 API
+  mail.py            邮件工作台、版本审批、反馈、话术库、发送 API
   mail_content.py    草稿生成、模拟案例、规则预评与优化
+  mail_accounts.py   发件邮箱账号配置（data/mail_accounts.json）与 SMTP 连接/发送
   ai.py              本地规则分析 + OpenAI 兼容 LLM 分析 + 连接测试
   demo_data.py       12 家虚构演示企业 + demo 导出辅助
   exporter.py        CSV / XLSX / JSON 导出（固定中文表头与防公式注入）
@@ -43,7 +44,7 @@ scripts/
   remote.py          部署辅助脚本
 examples/            演示导出文件（demo_results.csv / .xlsx / .json）
 tests/               测试（test_backend_core.py 为后端测试）
-data/                运行时数据（SQLite、settings.json），已加入 .gitignore
+data/                运行时数据（SQLite、settings.json、mail_accounts.json），已加入 .gitignore
 ```
 
 ---
@@ -190,11 +191,19 @@ python scripts/export_demo.py
 
 1. 选择采集任务，按企业、行业、地区、邮箱、评分或审批状态筛选。一次选择 1–50 家企业生成邮件；重复生成不会覆盖已有稿件。没有邮箱也可先写草稿。
 2. 逐封核对收件人、事实、英文主题与正文、中文方案、话术和案例，补充真实署名，保留模拟案例标识。匹配度、可实施性、商业价值、案例、话术、邀约分别占 25、20、20、15、10、10 分。**本地规则预评不是客户回复或业绩证明。**
-3. 保存编辑或优化后须重新批准。仅已批准且未改动的正式稿可打开默认邮箱，长文可复制。打开不代表发送，须自行复核并手动发送；无 SMTP、自动发送或自动收信。演示任务只模拟审批与反馈，禁止外发。
+3. 保存编辑或优化后须重新批准。仅已批准且未改动的正式稿可以发送或打开本机邮箱，长文可复制。发送需先在「设置」中配置发件邮箱账号，并在审核区选择发件人后点「发送邮件」；也可复制内容后用本机邮箱手动发送。系统不自动发信、不自动收信。演示任务只模拟审批与反馈，禁止外发。
 4. 人工登记发送、正向、负向或预约反馈；备注只存本地，不传给模型。更新反馈只替换反馈相关建议，保留原稿的预评分、各项得分和原有评审建议，不按最新企业资料重新评估。改稿后反馈留在已批准旧版，新稿从无反馈开始。
 5. 话术库仅收录正式任务中已批准且有正向反馈、已预约或预评至少 85 分的版本。**负反馈版本即使高分也不入库，历史记录仍保留。** 正向和预约优先，其次按预评分排序。请区分高分与真实反馈，尊重拒绝和退订。
 
 邮件与备注保存在本机 SQLite，不改变采集结果导出。删除任务会一并删除其草稿、历史反馈及对应话术库记录。
+
+### 发件邮箱账号（选择发件人）
+
+1. 首页右上角「设置」→ 「发件邮箱账号」→ 添加账号：备注名、发件邮箱、协议/加密、SMTP 服务器、端口、用户名、密码或授权码，可勾选「设为默认发件账号」。
+2. 协议三选一：`SMTPS · SSL/TLS`（隐式 TLS，通常 465）、`SMTP · STARTTLS`（升级加密，通常 587）、`SMTP · 明文`（本地或内网中继，通常 25）。
+3. 「测试连接」只做连通性与认证检查，不发信也不保存；「保存账号」立即写入本机 `data/mail_accounts.json`（密码仅存本机，接口只返回打码结果），编辑时密码留空表示保持不变。
+4. Mail Task 审核区底部有「发件账号」下拉，默认选中默认账号。「发送邮件」把所选账号写成 From 直接发出：仅限当前版本已批准、未改动、且非演示的企业；发送成功会写入新版本并把反馈记为「已发送」，发送失败会提示原因且不改动稿件。
+5. 发送不等于客户回复，请仍需人工登记真实反馈；演示企业禁止外发。
 
 ## 导出字段（CSV / XLSX 固定 28 列）
 
@@ -255,6 +264,10 @@ python scripts/export_demo.py
 | POST | `/api/tasks/{id}/mail` | `{"result_ids":[1,2]}` → `{items: Mail[]}`，跨任务整批拒绝 |
 | POST | `/api/tasks/{id}/mail/{result_id}` | 提交 `version` 和 `action`，返回最新 Mail；成功版本加一，过期返回 409，请刷新后核对 |
 | GET | `/api/mail/library` | `{items: Mail[]}`，每条附 `name` 和 `industry`，排除演示 |
+| GET | `/api/mail/accounts` | `{items: 邮箱账号[]}`，不含密码，仅 `password_masked` / `has_password` |
+| PUT | `/api/mail/accounts` | `{"accounts":[...]}` 整体保存邮箱账号；`password` 留空表示沿用已保存的密码 |
+| POST | `/api/mail/accounts/test` | `{"account":{...}}` 测试 SMTP 连接与认证 → `{ok, message, latency_ms}`（不发信、不落盘） |
+| POST | `/api/tasks/{id}/mail/{result_id}/send` | `{"version":1,"account_id":"..."}` 用所选账号作发件人发送 → 最新 Mail；未批准/演示返回 400，版本过期返回 409 |
 | GET | `/static/*` | 前端静态资源 |
 
 邮件操作示例：`{"version":1,"action":"approve"}`。`edit` 须同时提交 `recipient, subject, body, solution, pitch, example` 六个字符串；`optimize` 优化已保存内容；`approve` 要求单个有效邮箱和完整内容；`feedback` 仅限已批准稿，须附 `feedback`（`none / sent / positive / negative / meeting`）与字符串 `note`。
