@@ -34,6 +34,7 @@ from .demo_data import demo_queries
 from .exporter import export_csv, export_json, export_xlsx
 from .manager import TaskManager
 from .mail import router as mail_router
+from .auto_send import AutoSendScheduler, router as auto_send_router
 from .schemas import SettingsTest, SettingsUpdate, TaskCreate
 
 logger = logging.getLogger("mapslead.main")
@@ -134,15 +135,20 @@ async def lifespan(app: FastAPI):
     db.init_db()
     manager = TaskManager()
     await manager.start()
+    scheduler = AutoSendScheduler()
+    await scheduler.start()
     app.state.manager = manager
+    app.state.auto_send_scheduler = scheduler
     try:
         yield
     finally:
+        await scheduler.stop()
         await manager.stop()
 
 
 app = FastAPI(title=APP_NAME, version=VERSION, lifespan=lifespan)
 app.include_router(mail_router)
+app.include_router(auto_send_router)
 
 # Windows registry may map .js to text/plain; force correct MIME types before StaticFiles mounts.
 mimetypes.add_type("text/javascript", ".js")

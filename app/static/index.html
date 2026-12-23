@@ -9,6 +9,7 @@
   <!-- 相对路径：应用挂在子路径（如 /google/）时也能正确解析 -->
   <link rel="stylesheet" href="static/styles.css" onerror="this.onerror=null;this.href='styles.css'">
   <script src="static/mail.js" defer></script>
+  <script src="static/auto_send.js" defer></script>
   <script src="static/app.js" defer onerror="this.onerror=null;var s=document.createElement('script');s.src='app.js';s.defer=true;document.body.appendChild(s);"></script>
 </head>
 <body>
@@ -134,6 +135,22 @@
 
     <!-- ============================== 右侧工作区 ============================== -->
     <section class="workspace" aria-label="任务与结果">
+
+      <!-- 自动发 · 行业指标 Grid -->
+      <section class="panel as-panel" id="autoSendPanel" aria-labelledby="asHeading">
+        <div class="panel-head panel-head-row">
+          <div>
+            <h2 id="asHeading" class="panel-title">自动发 · 行业指标 Grid <span class="count-badge" id="asCount">0</span></h2>
+            <p class="panel-desc">按行业定时自动批准并发送规则预评达标的真实线索；演示企业绝不外发。指标来自实际发送记录。</p>
+          </div>
+          <div class="as-head-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="asRefresh">刷新指标</button>
+            <button type="button" class="btn btn-primary btn-sm" id="asAdd">＋ 添加行业格子</button>
+          </div>
+        </div>
+        <div id="asMessage" role="status"></div>
+        <div class="as-grid" id="asGrid"></div>
+      </section>
 
       <!-- 没有真实任务且未手动选择演示时，先引导真实抓取 -->
       <section class="panel welcome-card" id="welcomeCard" hidden aria-labelledby="welcomeTitle">
@@ -371,6 +388,59 @@
       </section>
       <section id="mtShelf" hidden></section>
     </div>
+  </dialog>
+
+  <!-- ============================== 自动发配置弹窗 ============================== -->
+  <dialog id="autoSendModal" aria-labelledby="asFormTitle" aria-modal="true">
+    <header class="as-dialog-head">
+      <h2 id="asFormTitle" tabindex="-1">添加行业格子</h2>
+      <button type="button" class="icon-btn" id="asCloseIcon" aria-label="关闭">×</button>
+    </header>
+    <form id="asForm" class="as-form" novalidate>
+      <label>行业名称（从已采集行业中选择或填写）
+        <input type="text" id="asIndustry" list="asIndustries" maxlength="80" required placeholder="例如：牙科">
+        <datalist id="asIndustries"></datalist>
+      </label>
+      <div class="field-row">
+        <label>定时方式
+          <select id="asSchedule">
+            <option value="interval">按间隔循环</option>
+            <option value="daily">每天固定时间</option>
+          </select>
+        </label>
+        <label id="asIntervalField" class="as-interval">间隔（分钟）
+          <input type="number" id="asInterval" min="1" max="10080" step="1" value="60" inputmode="numeric">
+        </label>
+        <label id="asRunTimeField" hidden>每天运行时间
+          <input type="time" id="asRunTime" value="09:00">
+        </label>
+      </div>
+      <div class="field-row">
+        <label>规则预评最低门槛（0–100）
+          <input type="number" id="asMinScore" min="0" max="100" step="1" value="80" inputmode="numeric">
+        </label>
+        <label>每轮最多发送（1–10）
+          <input type="number" id="asBatch" min="1" max="10" step="1" value="1" inputmode="numeric">
+        </label>
+      </div>
+      <label>发件账号
+        <select id="asAccount" aria-describedby="asAccountHint"></select>
+      </label>
+      <p class="hint" id="asAccountHint">留空使用默认发件账号。自动发仅处理真实企业，草稿按规则预评达标后自动批准并发出；负反馈企业自动排除。</p>
+      <div id="asFormMsg" role="status"></div>
+      <div class="as-dialog-foot">
+        <button type="button" class="btn btn-ghost" id="asCancel">取消</button>
+        <button type="submit" class="btn btn-primary">保存格子</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="autoSendLogModal" aria-labelledby="asLogTitle" aria-modal="true">
+    <header class="as-dialog-head">
+      <h2 id="asLogTitle" tabindex="-1">自动发记录</h2>
+      <button type="button" class="icon-btn" id="asLogClose" aria-label="关闭">×</button>
+    </header>
+    <div id="asLogBody" class="as-log-body"></div>
   </dialog>
 
   <!-- ============================== 详情弹窗 ============================== -->

@@ -1,11 +1,16 @@
-"""Task-scoped, locally reviewed drafts. No automatic sending; SMTP only for approved live drafts."""
+"""Task-scoped, locally reviewed drafts; SMTP only for approved live drafts.
+
+The core send function is shared by the manual review endpoint and the
+industry auto-send scheduler so both enforce the same version check,
+demo guard and transactional version write.
+"""
 from __future__ import annotations
 
 import asyncio
 import json
 import re
 import time
-from typing import Annotated, Literal
+from typing import Annotated, Callable, Literal
 
 from fastapi import APIRouter, Body, HTTPException, Path
 from pydantic import BaseModel, Field
@@ -16,6 +21,13 @@ from .schemas import MailAccountList, MailAccountTest, SendMail
 router = APIRouter(prefix="/api", tags=["Mail"])
 MAX_ID = 2**63 - 1
 EDIT_FIELDS = ("recipient", "subject", "body", "solution", "pitch", "example")
+
+
+class MailFlowError(HTTPException):
+    """Domain error raised by reusable mail operations (HTTP status + Chinese detail)."""
+
+    def __init__(self, status_code: int, detail: str) -> None:
+        super().__init__(status_code, detail)
 
 
 class Batch(BaseModel, extra="forbid"):
@@ -117,6 +129,90 @@ _SELECT = """SELECT r.*, m.version, m.payload FROM results r
              JOIN tasks t ON t.id=r.task_id
              LEFT JOIN mail_versions m ON m.result_id=r.id AND m.current=1
              WHERE r.task_id=? AND r.id=?"""
+
+
+# ------------------------------------------------------------------ 可复用业务核心（手动与自动发共用）
+
+def _row(conn, task_id: str, result_id: int):
+    return conn.execute(_SELECT, (task_id, result_id)).fetchone()
+
+
+def ensure_draft(conn, task_id: str, result_id: int) -> dict:
+    """取得当前稿件；不存在则按本地规则生成并落 v1，不覆盖已有内容。调用方负责事务。"""
+    row = _row(conn, task_id, result_id)
+    if not row:
+        raise MailFlowError(404, "任务中不存在指定企业")
+    if row["payload"]:
+        return _read(row)
+    place = _place(row)
+    mail = _draft(place, mail_content.generate(place), 1)
+    _write(conn, mail)
+    return mail
+
+
+def approve_current(conn, task_id: str, result_id: int, *, version: int | None = None,
+                    auto: bool = False) -> dict:
+    """批准当前版本；自动发仅在规则预评达标后调用。调用方负责事务。"""
+    row = _row(conn, task_id, result_id)
+    if not row or not row["payload"]:
+        raise MailFlowError(404, "任务中不存在指定邮件")
+    old = _read(row)
+    if version is not None and old["version"] != version:
+        raise MailFlowError(409, "邮件已更新，请刷新后再操作")
+    if old["status"] == "approved":
+        return old
+    _validate_approval(old)
+    mail = dict(old, version=old["version"] + 1, status="approved")
+    if auto:
+        mail["auto_approved"] = True
+    conn.execute(
+        "DELETE FROM mail_versions WHERE result_id=? AND version=? AND current=1",
+        (result_id, old["version"]),
+    )
+    _write(conn, mail)
+    return mail
+
+
+def send_current(conn, task_id: str, result_id: int, account: dict, *,
+                 version: int | None = None, auto: bool = False,
+                 sender: Callable[[dict, dict], None] | None = None) -> dict:
+    """校验并发送当前已批准版本，成功后写新版本。调用方负责 BEGIN IMMEDIATE 事务。
+
+    SMTP 超时上限 20 秒；发送失败抛 MailFlowError(502) 且不写版本。
+    """
+    row = _row(conn, task_id, result_id)
+    if not row or not row["payload"]:
+        raise MailFlowError(404, "任务中不存在指定邮件")
+    task = conn.execute("SELECT mode FROM tasks WHERE id=?", (task_id,)).fetchone()
+    old = _read(row)
+    if version is not None and old["version"] != version:
+        raise MailFlowError(409, "邮件已更新，请刷新后再发送")
+    if old["status"] != "approved":
+        raise MailFlowError(400, "仅已批准的邮件可以发送，请先审核并批准当前版本。")
+    place = _place(row)
+    if (task and task["mode"] == "demo") or place.get("is_demo"):
+        raise MailFlowError(400, "演示数据禁止外发。")
+    _validate_approval(old)
+    try:
+        (sender or mail_accounts.send_message)(account, old)
+    except mail_accounts.MailSendError as error:
+        raise MailFlowError(502, str(error)) from None
+    prefix = "自动发" if auto else ""
+    note = f"{prefix}由 {account.get('email')} 发送"
+    if old.get("note"):
+        note = f"{old['note']}；{note}"
+    mail = dict(old, version=old["version"] + 1, note=note,
+                sent_from=account.get("email", ""), sent_at=db.now_iso())
+    if mail.get("feedback", "none") == "none":
+        mail["feedback"] = "sent"
+    if auto:
+        mail["auto_sent"] = True
+    conn.execute(
+        "DELETE FROM mail_versions WHERE result_id=? AND version=? AND current=1",
+        (result_id, old["version"]),
+    )
+    _write(conn, mail)
+    return mail
 
 
 @router.post("/tasks/{task_id}/mail")
@@ -237,36 +333,11 @@ async def send_mail(task_id: str, result_id: Annotated[int, Path(gt=0, le=MAX_ID
     if not account:
         raise HTTPException(404, "发件账号不存在，请在设置中添加邮箱账号。")
     # 发送期间保持写事务：版本校验、实际发信与新版本写入要么全成、要么全不成，
-    # 避免"已发出但没记录"或"记录了但没发出"。SMTP 超时上限 20 秒。
-    with db._db() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute(_SELECT, (task_id, result_id)).fetchone()
-        if not row or not row["payload"]:
-            raise HTTPException(404, "任务中不存在指定邮件")
-        task = conn.execute("SELECT mode FROM tasks WHERE id=?", (task_id,)).fetchone()
-        old = _read(row)
-        if old["version"] != body.version:
-            raise HTTPException(409, "邮件已更新，请刷新后再发送")
-        if old["status"] != "approved":
-            raise HTTPException(400, "仅已批准的邮件可以发送，请先审核并批准当前版本。")
-        place = _place(row)
-        if (task and task["mode"] == "demo") or place.get("is_demo"):
-            raise HTTPException(400, "演示数据禁止外发。")
-        _validate_approval(old)
-        try:
-            await asyncio.to_thread(mail_accounts.send_message, account, old)
-        except mail_accounts.MailSendError as error:
-            raise HTTPException(502, str(error)) from None
-        note = f"由 {account.get('email')} 发送"
-        if old.get("note"):
-            note = f"{old['note']}；{note}"
-        mail = dict(old, version=old["version"] + 1, note=note,
-                    sent_from=account.get("email", ""), sent_at=db.now_iso())
-        if mail.get("feedback", "none") == "none":
-            mail["feedback"] = "sent"
-        conn.execute(
-            "DELETE FROM mail_versions WHERE result_id=? AND version=? AND current=1",
-            (result_id, old["version"]),
-        )
-        _write(conn, mail)
-    return mail
+    # 避免"已发出但没记录"或"记录了但没发出"。连接在 worker 线程内创建，避免跨线程复用。
+    def work() -> dict:
+        with db._db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return send_current(conn, task_id, result_id, account,
+                                version=body.version, auto=False)
+
+    return await asyncio.to_thread(work)

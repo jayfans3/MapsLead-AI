@@ -138,6 +138,38 @@ def init_db() -> None:
                 message TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_logs_task ON logs(task_id, id);
+            CREATE TABLE IF NOT EXISTS auto_send_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                industry TEXT NOT NULL,
+                schedule_type TEXT NOT NULL DEFAULT 'interval' CHECK(schedule_type IN ('interval', 'daily')),
+                interval_minutes INTEGER NOT NULL DEFAULT 60,
+                run_time TEXT NOT NULL DEFAULT '09:00',
+                min_score INTEGER NOT NULL DEFAULT 80,
+                batch_size INTEGER NOT NULL DEFAULT 1,
+                account_id TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused')),
+                next_run_at TEXT,
+                last_run_at TEXT,
+                last_error TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_auto_send_industry
+                ON auto_send_rules(industry COLLATE NOCASE);
+            CREATE TABLE IF NOT EXISTS auto_send_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                rule_id INTEGER NOT NULL,
+                result_id INTEGER,
+                task_id TEXT,
+                company TEXT NOT NULL DEFAULT '',
+                industry TEXT NOT NULL DEFAULT '',
+                recipient TEXT NOT NULL DEFAULT '',
+                score INTEGER,
+                status TEXT NOT NULL CHECK(status IN ('sent', 'skipped', 'error')),
+                message TEXT NOT NULL DEFAULT '',
+                sent_from TEXT NOT NULL DEFAULT '',
+                ts TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_auto_send_logs_rule ON auto_send_logs(rule_id, id);
             """
         )
 

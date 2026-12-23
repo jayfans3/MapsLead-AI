@@ -2504,6 +2504,7 @@
     cacheDom();
     mailTask = window.initMailTask?.({ $, h, apiFetch, mailtoHref, current: () => state.selectedTask });
     $('mailTaskBtn').disabled = !mailTask;
+    window.initAutoSend?.({ $, h, apiFetch, toast });
     setLogsCollapsed(false);
     updateQueryPreview();
     updateExportButtons();
