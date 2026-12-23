@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import threading
 import time
 from typing import Annotated, Callable, Literal
 
@@ -174,13 +175,19 @@ def approve_current(conn, task_id: str, result_id: int, *, version: int | None =
     return mail
 
 
-def send_current(conn, task_id: str, result_id: int, account: dict, *,
-                 version: int | None = None, auto: bool = False,
-                 sender: Callable[[dict, dict], None] | None = None) -> dict:
-    """校验并发送当前已批准版本，成功后写新版本。调用方负责 BEGIN IMMEDIATE 事务。
+_SEND_LOCKS: dict[tuple[str, int], threading.RLock] = {}
+_SEND_LOCKS_GUARD = threading.Lock()
 
-    SMTP 超时上限 20 秒；发送失败抛 MailFlowError(502) 且不写版本。
-    """
+
+def result_lock(task_id: str, result_id: int) -> threading.RLock:
+    """同一封邮件的进程内互斥锁：手动发送、自动发与编辑共用，避免并发发送/发送中被改。"""
+    with _SEND_LOCKS_GUARD:
+        return _SEND_LOCKS.setdefault((task_id, int(result_id)), threading.RLock())
+
+
+def _load_approved(conn, task_id: str, result_id: int, *,
+                   version: int | None = None) -> dict:
+    """只读校验当前版本可发送，返回邮件快照；不写库。"""
     row = _row(conn, task_id, result_id)
     if not row or not row["payload"]:
         raise MailFlowError(404, "任务中不存在指定邮件")
@@ -194,26 +201,49 @@ def send_current(conn, task_id: str, result_id: int, account: dict, *,
     if (task and task["mode"] == "demo") or place.get("is_demo"):
         raise MailFlowError(400, "演示数据禁止外发。")
     _validate_approval(old)
-    try:
-        (sender or mail_accounts.send_message)(account, old)
-    except mail_accounts.MailSendError as error:
-        raise MailFlowError(502, str(error)) from None
-    prefix = "自动发" if auto else ""
-    note = f"{prefix}由 {account.get('email')} 发送"
-    if old.get("note"):
-        note = f"{old['note']}；{note}"
-    mail = dict(old, version=old["version"] + 1, note=note,
-                sent_from=account.get("email", ""), sent_at=db.now_iso())
-    if mail.get("feedback", "none") == "none":
-        mail["feedback"] = "sent"
-    if auto:
-        mail["auto_sent"] = True
-    conn.execute(
-        "DELETE FROM mail_versions WHERE result_id=? AND version=? AND current=1",
-        (result_id, old["version"]),
-    )
-    _write(conn, mail)
-    return mail
+    return old
+
+
+def deliver_mail(task_id: str, result_id: int, account: dict, *,
+                 version: int | None = None, auto: bool = False,
+                 sender: Callable[[dict, dict], None] | None = None) -> dict:
+    """发送已批准邮件：只读校验 → SMTP 发送 → 短写事务记录新版本。
+
+    SMTP 网络等待期间不占用 SQLite 写事务，避免其它写操作 ``database is locked``；
+    同一封邮件由 result_lock 串行化，发送期间禁止编辑该邮件。
+    SMTP 超时上限 30 秒；发送失败抛 MailFlowError(502) 且不写版本。
+    """
+    with result_lock(task_id, result_id):
+        with db._db() as conn:
+            old = _load_approved(conn, task_id, result_id, version=version)
+        try:
+            (sender or mail_accounts.send_message)(account, old)
+        except mail_accounts.MailSendError as error:
+            raise MailFlowError(502, str(error)) from None
+        prefix = "自动发" if auto else ""
+        note = f"{prefix}由 {account.get('email')} 发送"
+        if old.get("note"):
+            note = f"{old['note']}；{note}"
+        mail = dict(old, version=old["version"] + 1, note=note,
+                    sent_from=account.get("email", ""), sent_at=db.now_iso())
+        if mail.get("feedback", "none") == "none":
+            mail["feedback"] = "sent"
+        if auto:
+            mail["auto_sent"] = True
+        with db._db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = _row(conn, task_id, result_id)
+            if not row or not row["payload"]:
+                raise MailFlowError(404, "邮件已发出，但任务或邮件记录已不存在。")
+            current = _read(row)
+            if current["version"] != old["version"]:
+                raise MailFlowError(409, "邮件在发送期间已被修改，请刷新后核对发送结果。")
+            conn.execute(
+                "DELETE FROM mail_versions WHERE result_id=? AND version=? AND current=1",
+                (result_id, old["version"]),
+            )
+            _write(conn, mail)
+        return mail
 
 
 @router.post("/tasks/{task_id}/mail")
@@ -240,39 +270,45 @@ def generate_batch(task_id: str, body: Batch) -> dict:
 @router.post("/tasks/{task_id}/mail/{result_id}")
 def change_mail(task_id: str, result_id: Annotated[int, Path(gt=0, le=MAX_ID)],
                 body: Annotated[Edit | Review | Feedback, Body(discriminator="action")]) -> dict:
-    with db._db() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute(_SELECT, (task_id, result_id)).fetchone()
-        if not row or not row["payload"]:
-            raise HTTPException(404, "任务中不存在指定邮件")
-        old = _read(row)
-        if old["version"] != body.version:
-            raise HTTPException(409, "邮件已更新，请刷新后再操作")
-        mail = dict(old, version=body.version + 1)
-        archive = False
-        if body.action in ("edit", "optimize"):
-            place = _place(row)
-            fields = (body.model_dump() if body.action == "edit"
-                      else mail_content.optimize(place, {key: old[key] for key in EDIT_FIELDS},
-                                                 hooks.hook_url(task_id, result_id)))
-            mail = _draft(place, fields, mail["version"])
-            archive = old["status"] == "approved" and (old["feedback"] != "none" or bool(old["note"]))
-        elif body.action == "approve":
-            _validate_approval(mail)
-            mail["status"] = "approved"
-        else:
-            if old["status"] != "approved":
-                raise HTTPException(400, "仅已批准邮件可以登记反馈")
-            mail.update(feedback=body.feedback, note=body.note)
-            # Keep the original assessment even if enrichment has since changed the place.
-            previous = mail_content.feedback_suggestions(old["feedback"])
-            original = [tip for tip in old["suggestions"] if tip not in previous]
-            mail["suggestions"] = mail_content.feedback_suggestions(body.feedback) + original
-        where = " WHERE result_id=? AND version=? AND current=1"
-        statement = "UPDATE mail_versions SET current=0" if archive else "DELETE FROM mail_versions"
-        conn.execute(statement + where, (result_id, body.version))
-        _write(conn, mail)
-    return mail
+    lock = result_lock(task_id, result_id)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "邮件正在发送，请稍候再试")
+    try:
+        with db._db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(_SELECT, (task_id, result_id)).fetchone()
+            if not row or not row["payload"]:
+                raise HTTPException(404, "任务中不存在指定邮件")
+            old = _read(row)
+            if old["version"] != body.version:
+                raise HTTPException(409, "邮件已更新，请刷新后再操作")
+            mail = dict(old, version=body.version + 1)
+            archive = False
+            if body.action in ("edit", "optimize"):
+                place = _place(row)
+                fields = (body.model_dump() if body.action == "edit"
+                          else mail_content.optimize(place, {key: old[key] for key in EDIT_FIELDS},
+                                                     hooks.hook_url(task_id, result_id)))
+                mail = _draft(place, fields, mail["version"])
+                archive = old["status"] == "approved" and (old["feedback"] != "none" or bool(old["note"]))
+            elif body.action == "approve":
+                _validate_approval(mail)
+                mail["status"] = "approved"
+            else:
+                if old["status"] != "approved":
+                    raise HTTPException(400, "仅已批准邮件可以登记反馈")
+                mail.update(feedback=body.feedback, note=body.note)
+                # Keep the original assessment even if enrichment has since changed the place.
+                previous = mail_content.feedback_suggestions(old["feedback"])
+                original = [tip for tip in old["suggestions"] if tip not in previous]
+                mail["suggestions"] = mail_content.feedback_suggestions(body.feedback) + original
+            where = " WHERE result_id=? AND version=? AND current=1"
+            statement = "UPDATE mail_versions SET current=0" if archive else "DELETE FROM mail_versions"
+            conn.execute(statement + where, (result_id, body.version))
+            _write(conn, mail)
+        return mail
+    finally:
+        lock.release()
 
 
 @router.get("/mail/library")
@@ -335,12 +371,6 @@ async def send_mail(task_id: str, result_id: Annotated[int, Path(gt=0, le=MAX_ID
     account = mail_accounts.find(body.account_id)
     if not account:
         raise HTTPException(404, "发件账号不存在，请在设置中添加邮箱账号。")
-    # 发送期间保持写事务：版本校验、实际发信与新版本写入要么全成、要么全不成，
-    # 避免"已发出但没记录"或"记录了但没发出"。连接在 worker 线程内创建，避免跨线程复用。
-    def work() -> dict:
-        with db._db() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            return send_current(conn, task_id, result_id, account,
-                                version=body.version, auto=False)
-
-    return await asyncio.to_thread(work)
+    # SMTP 在 worker 线程中执行；发送等待期间不持有 SQLite 写事务，避免其它请求 database is locked。
+    return await asyncio.to_thread(
+        deliver_mail, task_id, result_id, account, version=body.version, auto=False)

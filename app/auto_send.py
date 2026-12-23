@@ -1,6 +1,6 @@
 """按行业定时自动发送已达标邮件草稿，并汇总行业指标 Grid。
 
-核心工程能力全部在本模块与 mail.send_current 中，不依赖 FastAPI 或前端；
+核心工程能力全部在本模块与 mail.deliver_mail 中，不依赖 FastAPI 或前端；
 HTTP 路由在文件末尾，仅做参数校验与转发。自动发默认只处理真实（非演示）
 企业，且只在规则预评达到行业门槛时自动批准并发送。
 """
@@ -321,6 +321,11 @@ _CANDIDATES = """SELECT r.id, r.task_id, r.name, r.emails, r.is_demo, t.mode AS 
                   AND t.mode='live' AND COALESCE(r.is_demo,0)=0
                   AND r.emails NOT IN ('', '[]', 'null')
                 ORDER BY r.id"""
+_ONE_CANDIDATE = """SELECT r.id, r.task_id, r.name, r.emails, r.is_demo, t.mode AS task_mode,
+                           m.version, m.payload
+                    FROM results r JOIN tasks t ON t.id=r.task_id
+                    LEFT JOIN mail_versions m ON m.result_id=r.id AND m.current=1
+                    WHERE r.id=?"""
 
 
 def _eligible(row) -> bool:
@@ -391,43 +396,58 @@ def run_rule(rule_id: int, *, dry_run: bool = False,
         if summary["sent"] >= int(rule["batch_size"]):
             break
         try:
-            with db._db() as conn:
-                conn.execute("BEGIN IMMEDIATE")
-                current = conn.execute(
-                    """SELECT r.id, r.task_id, r.name, r.emails, r.is_demo, t.mode AS task_mode,
-                              m.version, m.payload
-                       FROM results r JOIN tasks t ON t.id=r.task_id
-                       LEFT JOIN mail_versions m ON m.result_id=r.id AND m.current=1
-                       WHERE r.id=?""",
-                    (cand["id"],),
-                ).fetchone()
-                if not current or not _eligible(current):
-                    continue
-                current = dict(current)
-                draft = mail.ensure_draft(conn, current["task_id"], current["id"])
-                score = int(draft.get("score") or 0)
-                if draft["status"] != "approved":
-                    if score < int(rule["min_score"]):
-                        if not dry_run:
+            if dry_run:
+                # 试跑不发信，只在短事务里生成/批准草稿并返回预演清单
+                with db._db() as conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    current = conn.execute(_ONE_CANDIDATE, (cand["id"],)).fetchone()
+                    if not current or not _eligible(current):
+                        continue
+                    current = dict(current)
+                    draft = mail.ensure_draft(conn, current["task_id"], current["id"])
+                    score = int(draft.get("score") or 0)
+                    if draft["status"] != "approved":
+                        if score < int(rule["min_score"]):
+                            summary["skipped"] += 1
+                            summary["items"].append({"result_id": current["id"], "company": current["name"],
+                                                     "score": score, "status": "skipped"})
+                            continue
+                        draft = mail.approve_current(conn, current["task_id"], current["id"], auto=True)
+                summary["sent"] += 1
+                summary["items"].append({"result_id": current["id"], "company": current["name"],
+                                         "recipient": draft["recipient"], "score": score,
+                                         "status": "would_send"})
+                continue
+
+            with mail.result_lock(cand["task_id"], cand["id"]):
+                # 1) 短写事务：复核资格、生成/批准草稿；低分只记 skipped 日志
+                with db._db() as conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    current = conn.execute(_ONE_CANDIDATE, (cand["id"],)).fetchone()
+                    if not current or not _eligible(current):
+                        continue
+                    current = dict(current)
+                    draft = mail.ensure_draft(conn, current["task_id"], current["id"])
+                    score = int(draft.get("score") or 0)
+                    if draft["status"] != "approved":
+                        if score < int(rule["min_score"]):
                             _log(conn, rule_id, current, score, "skipped",
                                  f"规则预评 {score} 低于门槛 {rule['min_score']}，未发送",
                                  recipient=draft["recipient"])
-                        summary["skipped"] += 1
-                        summary["items"].append({"result_id": current["id"], "company": current["name"],
-                                                 "score": score, "status": "skipped"})
-                        continue
-                    draft = mail.approve_current(conn, current["task_id"], current["id"], auto=True)
-                if dry_run:
-                    summary["items"].append({"result_id": current["id"], "company": current["name"],
-                                             "recipient": draft["recipient"], "score": score,
-                                             "status": "would_send"})
-                    summary["sent"] += 1
-                    continue
-                sent = mail.send_current(conn, current["task_id"], current["id"], account,
+                            summary["skipped"] += 1
+                            summary["items"].append({"result_id": current["id"], "company": current["name"],
+                                                     "score": score, "status": "skipped"})
+                            continue
+                        mail.approve_current(conn, current["task_id"], current["id"], auto=True)
+                # 2) SMTP 发送不占用数据库写锁（deliver_mail 内部只用短事务读写版本）
+                sent = mail.deliver_mail(current["task_id"], current["id"], account,
                                          auto=True, sender=sender)
-                _log(conn, rule_id, current, score, "sent",
-                     f"规则预评 {score} ≥ 门槛 {rule['min_score']}，自动批准并发送",
-                     account.get("email", ""), sent["recipient"])
+                # 3) 短写事务：记录发送日志
+                with db._db() as conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    _log(conn, rule_id, current, score, "sent",
+                         f"规则预评 {score} ≥ 门槛 {rule['min_score']}，自动批准并发送",
+                         account.get("email", ""), sent["recipient"])
             summary["sent"] += 1
             summary["items"].append({"result_id": current["id"], "company": current["name"],
                                      "recipient": sent["recipient"], "score": score,

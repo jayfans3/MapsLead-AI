@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import socket
+import smtplib
 import ssl
 import subprocess
 import threading
+import time
 
 import pytest
 
@@ -218,3 +220,68 @@ def test_invalid_recipient_is_rejected_before_sending():
         with pytest.raises(mail_accounts.MailSendError):
             mail_accounts.send_message(cfg, dict(MAIL, recipient="not-an-email"))
     assert server.messages == []
+
+
+# ------------------------------------------------------------------ 连接超时与错误提示
+
+def test_addresses_put_ipv4_first_and_dedupe(monkeypatch):
+    infos = [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::1", 465, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 465)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 465)),
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::1", 465, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.2", 465)),
+    ]
+    monkeypatch.setattr(mail_accounts.socket, "getaddrinfo", lambda *a, **k: infos)
+    ordered = mail_accounts._addresses("smtp.example.com", 465)
+    assert [item[4][0] for item in ordered] == ["192.0.2.1", "192.0.2.2", "2001:db8::1"]
+
+
+def test_connect_budget_is_shared_across_addresses(monkeypatch):
+    infos = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (f"192.0.2.{i}", 465)) for i in range(8)]
+    monkeypatch.setattr(mail_accounts, "_addresses", lambda host, port: infos)
+    calls = []
+
+    def fake_connect(info, timeout):
+        calls.append((info[4][0], timeout))
+        time.sleep(timeout)
+        raise socket.timeout("timed out")
+
+    monkeypatch.setattr(mail_accounts, "_connect_address", fake_connect)
+    monkeypatch.setattr(mail_accounts, "PER_ADDRESS_TIMEOUT", 0.05)
+    monkeypatch.setattr(mail_accounts, "CONNECT_TIMEOUT", 0.12)
+    started = time.monotonic()
+    with pytest.raises(socket.timeout) as excinfo:
+        mail_accounts._open_socket("smtp.example.com", 465, time.monotonic() + 0.12)
+    elapsed = time.monotonic() - started
+    assert "连接超时" in str(excinfo.value)
+    assert len(calls) < 8  # 预算耗尽后不再对每个地址各等一次完整超时
+    assert elapsed < 0.4
+
+
+def test_hanging_server_returns_timeout_within_budget(monkeypatch):
+    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    port = listener.getsockname()[1]
+    monkeypatch.setattr(mail_accounts, "TIMEOUT", 0.15)
+    monkeypatch.setattr(mail_accounts, "CONNECT_TIMEOUT", 0.5)
+    monkeypatch.setattr(mail_accounts, "PER_ADDRESS_TIMEOUT", 0.5)
+    monkeypatch.setattr(mail_accounts, "OVERALL_TIMEOUT", 0.4)
+    cfg = {"id": "t", "name": "t", "email": "t@example.com", "protocol": "smtp_plain",
+           "host": "127.0.0.1", "port": port, "username": "", "password": ""}
+    started = time.monotonic()
+    try:
+        ok, message = mail_accounts.test_connection(cfg)
+    finally:
+        listener.close()
+    assert ok is False and "超时" in message
+    assert time.monotonic() - started < 2
+
+
+def test_basic_auth_disabled_is_reported_clearly():
+    error = smtplib.SMTPAuthenticationError(
+        535, b"5.7.139 Authentication unsuccessful, basic authentication is disabled.")
+    ok, message = mail_accounts._fail(error, {})
+    assert ok is False
+    assert "基本认证" in message and "OAuth2" in message

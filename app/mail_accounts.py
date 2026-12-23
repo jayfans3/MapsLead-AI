@@ -13,6 +13,7 @@ import secrets
 import smtplib
 import socket
 import ssl
+import time
 from email.message import EmailMessage
 from email.utils import formataddr
 from typing import Any
@@ -26,7 +27,10 @@ PROTOCOLS: dict[str, str] = {
     "smtp_plain": "SMTP · 明文",
 }
 DEFAULT_PORTS: dict[str, int] = {"smtps": 465, "smtp": 587, "smtp_plain": 25}
-TIMEOUT = 20
+TIMEOUT = 20            # 单次 socket 读写的超时（秒）
+CONNECT_TIMEOUT = 12    # 解析域名并连上任意一个地址的总预算（秒），不按地址个数累加
+PER_ADDRESS_TIMEOUT = 4 # 单个地址的连接尝试上限（秒）
+OVERALL_TIMEOUT = 30    # 一次测试或发送的总预算（秒），必须明显小于代理/Cloudflare 的 120 秒
 MAX_ACCOUNTS = 20
 
 
@@ -189,17 +193,124 @@ def _context() -> ssl.SSLContext:
     return ssl.create_default_context()
 
 
-def _connect(account: dict) -> smtplib.SMTP:
+def _addresses(host: str, port: int) -> list[tuple]:
+    """解析并排序地址：IPv4 在前、IPv6 在后，去重。
+
+    很多服务器（包括本项目的线上机）没有可用 IPv6 出口，而邮件服务域名常同时返回
+    多条 AAAA/A 记录；若按系统顺序逐个尝试，每个地址都会耗尽一次超时。
+    """
+    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    ipv4: list[tuple] = []
+    ipv6: list[tuple] = []
+    seen: set[tuple] = set()
+    for info in infos:
+        family, _socktype, _proto, _canon, sockaddr = info
+        key = (family, sockaddr)
+        if key in seen:
+            continue
+        seen.add(key)
+        if family == socket.AF_INET:
+            ipv4.append(info)
+        elif family == socket.AF_INET6:
+            ipv6.append(info)
+    return ipv4 + ipv6
+
+
+def _connect_address(info: tuple, timeout: float) -> socket.socket:
+    family, socktype, proto, _canon, sockaddr = info
+    sock = socket.socket(family, socktype, proto)
+    try:
+        sock.settimeout(timeout)
+        sock.connect(sockaddr)
+    except OSError:
+        sock.close()
+        raise
+    sock.settimeout(TIMEOUT)
+    return sock
+
+
+def _open_socket(host: str, port: int, deadline: float) -> socket.socket:
+    """在总预算 deadline 内尝试解析出的地址（IPv4 优先），失败时快速返回。"""
+    deadline = min(deadline, time.monotonic() + CONNECT_TIMEOUT)
+    addresses = _addresses(host, port)
+    if not addresses:
+        raise socket.gaierror(f"无法解析服务器地址：{host}")
+    last_error: OSError | None = None
+    timed_out = False
+    for info in addresses:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            break
+        try:
+            return _connect_address(info, min(remaining, PER_ADDRESS_TIMEOUT))
+        except socket.timeout as error:
+            last_error = error
+            timed_out = True
+        except OSError as error:
+            last_error = error
+    if timed_out:
+        raise socket.timeout(f"连接超时（{CONNECT_TIMEOUT} 秒）")
+    if last_error is not None:
+        raise last_error
+    raise socket.timeout(f"连接超时（{CONNECT_TIMEOUT} 秒）")
+
+
+class _SMTP(smtplib.SMTP):
+    """使用共享预算建连的 SMTP 客户端（保留原 hostname 供 TLS 校验）。"""
+
+    def __init__(self, host: str, port: int, *, deadline: float) -> None:
+        self._deadline = deadline
+        super().__init__(host, port, timeout=TIMEOUT)
+
+    def _get_socket(self, host: str, port: int, timeout):
+        return _open_socket(host, port, self._deadline)
+
+
+class _SMTP_SSL(smtplib.SMTP_SSL):
+    def __init__(self, host: str, port: int, *, deadline: float,
+                 context: ssl.SSLContext) -> None:
+        self._deadline = deadline
+        super().__init__(host, port, timeout=TIMEOUT, context=context)
+
+    def _get_socket(self, host: str, port: int, timeout):
+        sock = _open_socket(host, port, self._deadline)
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            sock.close()
+            raise socket.timeout(f"操作超时（{OVERALL_TIMEOUT} 秒）")
+        sock.settimeout(min(TIMEOUT, remaining))
+        return self.context.wrap_socket(sock, server_hostname=self._host)
+
+
+def _arm(server: smtplib.SMTP, deadline: float) -> None:
+    """把剩余预算写到当前 socket，避免多步往返累计超过 OVERALL_TIMEOUT。"""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise socket.timeout(f"操作超时（{OVERALL_TIMEOUT} 秒）")
+    sock = getattr(server, "sock", None)
+    if sock is not None:
+        sock.settimeout(min(TIMEOUT, remaining))
+
+
+def _connect(account: dict, deadline: float | None = None) -> smtplib.SMTP:
     host, port = account["host"], int(account["port"])
+    deadline = deadline if deadline is not None else time.monotonic() + OVERALL_TIMEOUT
     if account["protocol"] == "smtps":
-        return smtplib.SMTP_SSL(host, port, timeout=TIMEOUT, context=_context())
-    return smtplib.SMTP(host, port, timeout=TIMEOUT)
+        return _SMTP_SSL(host, port, deadline=deadline, context=_context())
+    return _SMTP(host, port, deadline=deadline)
 
 
-def _secure(server: smtplib.SMTP, account: dict) -> None:
+def _secure(server: smtplib.SMTP, account: dict, deadline: float | None = None) -> None:
     if account["protocol"] == "smtp":
+        if deadline is not None:
+            _arm(server, deadline)
         server.ehlo()
+        if deadline is not None:
+            _arm(server, deadline)
         server.starttls(context=_context())
+        if deadline is not None:
+            _arm(server, deadline)
         server.ehlo()
 
 
@@ -217,13 +328,22 @@ def _describe(account: dict) -> str:
 def _fail(error: Exception, account: dict) -> tuple[bool, str]:
     """把底层异常翻译成中文提示，不泄露密码。"""
     if isinstance(error, smtplib.SMTPAuthenticationError):
-        return False, "认证失败：请核对用户名、密码或客户端专用授权码。"
+        raw = error.smtp_error or b""
+        detail = (raw.decode("utf-8", "ignore") if isinstance(raw, bytes) else str(raw)).lower()
+        if "basic authentication is disabled" in detail or "basic auth" in detail:
+            return False, ("认证失败：该邮箱服务器已禁用基本认证（密码登录），"
+                           "请改用 OAuth2，或换用支持应用专用密码/授权码的 SMTP 邮箱。")
+        return False, "认证失败：请核对用户名（通常为完整邮箱地址）、密码或客户端专用授权码。"
     if isinstance(error, smtplib.SMTPNotSupportedError):
         return False, "服务器不支持该认证或加密方式，请改用其它协议或清空用户名跳过登录。"
     if isinstance(error, smtplib.SMTPResponseException):
         return False, f"服务器拒绝请求：{error.smtp_code} {error.smtp_error.decode('utf-8', 'ignore')}"
-    if isinstance(error, socket.timeout):
-        return False, f"连接超时（{TIMEOUT} 秒），请检查服务器地址、端口和网络。"
+    if isinstance(error, (socket.timeout, TimeoutError)):
+        if "操作超时" in str(error):
+            return False, f"SMTP 响应超时（总预算 {OVERALL_TIMEOUT} 秒），请检查服务器地址、端口和网络。"
+        return False, f"连接超时（{CONNECT_TIMEOUT} 秒），请检查服务器地址、端口和网络。"
+    if isinstance(error, smtplib.SMTPServerDisconnected) and "timed out" in str(error).lower():
+        return False, f"SMTP 响应超时（总预算 {OVERALL_TIMEOUT} 秒），请检查服务器地址、端口和网络。"
     if isinstance(error, socket.gaierror):
         return False, f"无法解析服务器地址：{error}"
     if isinstance(error, (smtplib.SMTPException, OSError)):
@@ -233,14 +353,17 @@ def _fail(error: Exception, account: dict) -> tuple[bool, str]:
 
 def test_connection(account: dict) -> tuple[bool, str]:
     """连接 SMTP 服务器并尝试登录，不发送任何邮件。"""
+    deadline = time.monotonic() + OVERALL_TIMEOUT
     try:
-        server = _connect(account)
+        server = _connect(account, deadline)
     except Exception as error:  # noqa: BLE001 - 统一转成可读提示
         return _fail(error, account)
     try:
         with server:
+            _arm(server, deadline)
             server.ehlo()
-            _secure(server, account)
+            _secure(server, account, deadline)
+            _arm(server, deadline)
             _login(server, account)
     except Exception as error:  # noqa: BLE001
         return _fail(error, account)
@@ -305,16 +428,20 @@ def send_message(account: dict, mail: dict) -> None:
         raise MailSendError("收件邮箱无效，请先修正后再发送。")
     if not str(mail.get("subject") or "").strip() or not str(mail.get("body") or "").strip():
         raise MailSendError("邮件主题或正文为空，请先补全并重新批准。")
+    deadline = time.monotonic() + OVERALL_TIMEOUT
     try:
-        server = _connect(account)
+        server = _connect(account, deadline)
     except Exception as error:  # noqa: BLE001
         ok, message = _fail(error, account)
         raise MailSendError(message) from None
     try:
         with server:
+            _arm(server, deadline)
             server.ehlo()
-            _secure(server, account)
+            _secure(server, account, deadline)
+            _arm(server, deadline)
             _login(server, account)
+            _arm(server, deadline)
             server.send_message(build_message(account, mail))
     except MailSendError:
         raise

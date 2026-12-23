@@ -192,3 +192,73 @@ def test_unknown_account_is_rejected(client):
     response = client.post(f"/api/tasks/{task_id}/mail/{result_id}/send",
                            json={"version": mail["version"], "account_id": "missing"})
     assert response.status_code == 404
+
+
+# ------------------------------------------------------------------ 发送期间不占用数据库写锁
+
+def test_send_does_not_hold_write_lock_during_smtp(client, monkeypatch):
+    import sqlite3
+    from app import db, mail_accounts
+
+    saved = client.put(ACCOUNTS, json={"accounts": [account()]}).raise_for_status().json()["items"][0]
+    task_id, result_id = seed_task(client)
+    mail = prepare_mail(client, task_id, result_id)
+    seen = {}
+
+    def fake_send(cfg, payload):
+        conn = sqlite3.connect(db.DB_PATH, timeout=0.3)
+        try:
+            conn.execute("INSERT INTO logs(task_id, ts, level, message) VALUES (?, ?, ?, ?)",
+                         ("concurrent-writer", db.now_iso(), "info", "发送期间写入"))
+            conn.commit()
+            seen["ok"] = True
+        except sqlite3.OperationalError as error:
+            seen["error"] = str(error)
+        finally:
+            conn.close()
+
+    monkeypatch.setattr(mail_accounts, "send_message", fake_send)
+    response = client.post(f"/api/tasks/{task_id}/mail/{result_id}/send",
+                           json={"version": mail["version"], "account_id": saved["id"]})
+    assert response.status_code == 200, response.text
+    assert seen.get("ok") is True, seen
+
+
+def test_mail_cannot_be_edited_while_sending(client, monkeypatch):
+    import threading
+    from fastapi import HTTPException
+    from app import mail_accounts, mail as mail_module
+
+    saved = client.put(ACCOUNTS, json={"accounts": [account()]}).raise_for_status().json()["items"][0]
+    task_id, result_id = seed_task(client)
+    mail = prepare_mail(client, task_id, result_id)
+    started, release = threading.Event(), threading.Event()
+
+    def blocking_send(cfg, payload):
+        started.set()
+        assert release.wait(5)
+
+    monkeypatch.setattr(mail_accounts, "send_message", blocking_send)
+    outcome = {}
+
+    def run_send():
+        try:
+            outcome["mail"] = mail_module.deliver_mail(
+                task_id, result_id, {"email": "sales@example.com"}, version=mail["version"])
+        except Exception as error:  # noqa: BLE001
+            outcome["error"] = error
+
+    worker = threading.Thread(target=run_send)
+    worker.start()
+    try:
+        assert started.wait(5)
+        with pytest.raises(HTTPException) as excinfo:
+            mail_module.change_mail(task_id, result_id,
+                                    mail_module.Review(version=mail["version"], action="approve"))
+        assert excinfo.value.status_code == 409
+        assert "正在发送" in excinfo.value.detail
+    finally:
+        release.set()
+        worker.join(timeout=5)
+    assert "error" not in outcome, outcome.get("error")
+    assert outcome["mail"]["sent_from"] == "sales@example.com"
