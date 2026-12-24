@@ -1,6 +1,6 @@
 'use strict';
 
-window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
+window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLogs }) {
   const dialog = $('mailTask');
   const ui = key => $('mt' + key);
   const fields = ['recipient', 'subject', 'body', 'solution', 'pitch', 'example'];
@@ -264,13 +264,22 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current }) {
     if (!account) throw new Error('请先选择发件账号');
     if (current()?.id !== task.id || !dialog.open) throw new Error('请重新选择任务并核对邮件。');
     // 后端会校验版本、审核状态与演示限制；过期返回 409。
-    const mail = await post(`${path}/${row.id}/send`, {
-      version: row.mail.version,
-      account_id: account.id,
-    });
-    row.mail = mail;
-    renderEditor();
-    return `已用 ${account.name || account.email} 发送，请在客户邮箱确认回信并登记反馈。`;
+    try {
+      const mail = await post(`${path}/${row.id}/send`, {
+        version: row.mail.version,
+        account_id: account.id,
+      });
+      row.mail = mail;
+      renderEditor();
+      // 发送日志写进任务日志面板，这里刷新一次让用户马上看到。
+      refreshLogs?.();
+      const session = String(mail.send_log || '').split('\n').filter(Boolean).slice(-12).join('\n');
+      return `已用 ${account.name || account.email} 发送，请在客户邮箱确认回信并登记反馈。`
+        + (session ? `\n\nSMTP 会话：\n${session}` : '');
+    } catch (e) {
+      refreshLogs?.();
+      throw e;
+    }
   }
 
   async function copy(text) {

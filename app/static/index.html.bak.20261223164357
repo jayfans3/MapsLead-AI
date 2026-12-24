@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="MapsLead AI：Google Maps 海外企业线索采集 + 官网邮箱/社媒富化 + AI 分析，支持 CSV / Excel / JSON 导出。">
+  <title>MapsLead AI · Google Maps 海外企业线索采集 + AI 分析</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Cpath d='M16 7c-3.3 0-6 2.6-6 5.9 0 4.4 6 11.1 6 11.1s6-6.7 6-11.1C22 9.6 19.3 7 16 7zm0 8.2a2.3 2.3 0 110-4.6 2.3 2.3 0 010 4.6z' fill='%23fff'/%3E%3C/svg%3E">
+  <!-- 相对路径：应用挂在子路径（如 /google/）时也能正确解析 -->
+  <link rel="stylesheet" href="static/styles.css" onerror="this.onerror=null;this.href='styles.css'">
+  <script src="static/mail.js" defer></script>
+  <script src="static/auto_send.js" defer></script>
+  <script src="static/hooks.js" defer></script>
+  <script src="static/app.js" defer onerror="this.onerror=null;var s=document.createElement('script');s.src='app.js';s.defer=true;document.body.appendChild(s);"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <!-- ============================== 顶栏 ============================== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"></path>
+            <circle cx="12" cy="11" r="2.3"></circle>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-name">MapsLead AI</h1>
+          <p class="brand-sub">Google Maps 海外企业线索采集 + AI 分析</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span class="pill pill-neutral" id="llmStatus" title="AI 引擎状态">
+          <span class="pill-dot" aria-hidden="true"></span>
+          <span id="llmStatusText">AI 引擎：加载中…</span>
+        </span>
+        <button type="button" class="btn btn-outline btn-sm hook-bell" id="hookBell" aria-haspopup="dialog" title="客户意向回调通知">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>
+          <span>意向通知</span>
+          <span class="hook-badge" id="hookBadge" hidden>0</span>
+        </button>
+        <button type="button" class="btn btn-outline btn-sm settings-btn" id="openSettingsBtn" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.7 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.7a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.3 9c.2.62.76 1.02 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>设置</span>
+        </button>
+      </div>
+    </div>
+    <div class="connection-strip">
+      <span class="pill pill-neutral" id="googleStatus" role="status">
+        <span class="pill-dot" aria-hidden="true"></span>
+        <span id="googleStatusText">Google Maps：检测中…</span>
+      </span>
+      <span id="directRoute">直连：检测中</span>
+      <span>后端代理 http://127.0.0.1:7890：<b id="proxyRoute">检测中</b></span>
+      <span id="taskRoute"></span>
+      <button type="button" class="btn btn-outline btn-sm" id="fillProxyBtn" aria-controls="proxy" hidden>填入任务代理</button>
+      <span class="connection-note">仅检测连通性，不保证抓取成功。</span>
+    </div>
+  </header>
+
+  <main class="layout" id="main">
+    <!-- ============================== 左侧表单 ============================== -->
+    <aside class="panel form-panel" aria-labelledby="formHeading">
+      <div class="panel-head">
+        <h2 id="formHeading" class="panel-title">新建采集任务</h2>
+        <p class="panel-desc">输入关键词与地区，自动从 Google Maps 采集企业线索并做 AI 分析。</p>
+      </div>
+      <form id="taskForm" class="form" novalidate autocomplete="off">
+        <div class="field">
+          <label for="keywords">关键词 <span class="label-hint">每行一个</span></label>
+          <textarea id="keywords" name="keywords" rows="4" placeholder="coffee shops&#10;dental clinics&#10;plumbing services" spellcheck="false" aria-describedby="keywordsHint keywordsError"></textarea>
+          <p class="field-error" id="keywordsError" hidden></p>
+          <p class="hint" id="keywordsHint">描述目标行业或业务类型，英文在 Google Maps 上效果更好。</p>
+        </div>
+        <div class="field">
+          <label for="locations">地区 <span class="label-hint">每行一个，可留空</span></label>
+          <textarea id="locations" name="locations" rows="3" placeholder="Berlin, Germany&#10;Sydney, Australia&#10;Austin, TX, USA" spellcheck="false" aria-describedby="locationsHint"></textarea>
+          <p class="hint" id="locationsHint">关键词 × 地区自动组合为：<code>关键词 in 地区</code>；不填地区时直接搜索关键词。</p>
+        </div>
+        <p class="query-preview" id="queryPreview" aria-live="polite"></p>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="maxResults">每个关键词最多抓取</label>
+            <select id="maxResults" name="max_results">
+              <option value="10">10 家</option>
+              <option value="20" selected>20 家</option>
+              <option value="50">50 家</option>
+              <option value="100">100 家</option>
+            </select>
+          </div>
+          <div class="field field-check">
+            <label class="checkbox-label" for="enrich">
+              <input type="checkbox" id="enrich" name="enrich" checked>
+              <span>抓取官网邮箱与社媒</span>
+            </label>
+            <p class="hint">访问企业官网，提取邮箱、社媒链接与简介。</p>
+          </div>
+        </div>
+
+        <details class="advanced">
+          <summary>高级设置</summary>
+          <div class="advanced-body">
+            <div class="field">
+              <label for="proxy">代理地址 <span class="label-hint">可选</span></label>
+              <input type="text" id="proxy" name="proxy" placeholder="http://user:pass@host:port" autocomplete="off" spellcheck="false" aria-describedby="proxyHint">
+              <p class="hint" id="proxyHint">留空表示未指定代理（可能走系统代理）。顶部只检测直连和后端固定代理，不检测其他地址，也不限制任务启动。代理密码在任务与日志中不会明文显示。</p>
+            </div>
+            <div class="field">
+              <label for="concurrency">并发数 <span class="label-hint">1–12</span></label>
+              <input type="number" id="concurrency" name="concurrency" min="1" max="12" step="1" value="6" inputmode="numeric">
+              <p class="hint">官网富化与 AI 分析的并发数（抓取阶段为单页串行），越高越快但更容易触发限流。</p>
+            </div>
+            <div class="field field-check">
+              <label class="checkbox-label" for="headless">
+                <input type="checkbox" id="headless" name="headless" checked>
+                <span>无头模式（后台运行浏览器）</span>
+              </label>
+              <p class="hint">取消勾选会显示浏览器窗口，便于观察抓取过程或手动处理验证码。</p>
+            </div>
+          </div>
+        </details>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-block" id="startBtn">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.14v14l11-7-11-7z"></path></svg>
+            <span id="startBtnText">开始抓取</span>
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm btn-block" id="demoBtn" title="仅使用虚构示例，不访问 Google">
+            <span id="demoBtnText">运行离线演示</span>
+          </button>
+        </div>
+        <p class="compliance">合规提示：批量抓取需遵守 Google 服务条款与当地数据保护法规（如 GDPR），采集到的数据请自行核实后再使用。</p>
+      </form>
+    </aside>
+
+    <!-- ============================== 右侧工作区 ============================== -->
+    <section class="workspace" aria-label="任务与结果">
+
+      <!-- 自动发 · 行业指标 Grid -->
+      <section class="panel as-panel" id="autoSendPanel" aria-labelledby="asHeading">
+        <div class="panel-head panel-head-row">
+          <div>
+            <h2 id="asHeading" class="panel-title">自动发 · 行业指标 Grid <span class="count-badge" id="asCount">0</span></h2>
+            <p class="panel-desc">按行业定时自动批准并发送规则预评达标的真实线索；演示企业绝不外发。指标来自实际发送记录。</p>
+          </div>
+          <div class="as-head-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="asRefresh">刷新指标</button>
+            <button type="button" class="btn btn-primary btn-sm" id="asAdd">＋ 添加行业格子</button>
+          </div>
+        </div>
+        <div id="asMessage" role="status"></div>
+        <div class="as-grid" id="asGrid"></div>
+      </section>
+
+      <!-- 没有真实任务且未手动选择演示时，先引导真实抓取 -->
+      <section class="panel welcome-card" id="welcomeCard" hidden aria-labelledby="welcomeTitle">
+        <div class="welcome-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"></path>
+            <circle cx="12" cy="11" r="2.3"></circle>
+          </svg>
+        </div>
+        <h2 id="welcomeTitle">从 Google Maps 采集企业线索</h2>
+        <p class="welcome-desc">输入行业关键词和目标地区，查找真实企业，获取联系方式与 AI 分析建议。</p>
+        <ol class="welcome-steps">
+          <li><strong>填写关键词与地区</strong>：例如 <code>coffee shops</code> × <code>Berlin, Germany</code></li>
+          <li><strong>开始抓取</strong>：在这里查看实时进度、日志与线索</li>
+          <li><strong>查看与导出</strong>：支持 CSV、Excel 和 JSON</li>
+        </ol>
+        <div class="welcome-actions">
+          <button type="button" class="btn btn-primary btn-lg" id="welcomeStartBtn">填写抓取关键词</button>
+        </div>
+      </section>
+
+      <!-- 任务列表 -->
+      <section class="panel tasks-panel" id="tasksPanel" aria-labelledby="tasksHeading" hidden>
+        <div class="panel-head panel-head-row">
+          <h2 id="tasksHeading" class="panel-title">任务列表 <span class="count-badge" id="taskCount">0</span></h2>
+          <button type="button" class="btn btn-ghost btn-sm" id="refreshTasksBtn" title="立即刷新任务列表">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><path d="M21 3v6h-6"></path></svg>
+            <span>刷新</span>
+          </button>
+        </div>
+        <div class="task-list" id="taskList"></div>
+      </section>
+
+      <!-- 选中任务详情 -->
+      <section class="panel detail-panel" id="detailPanel" aria-labelledby="detailTitle" hidden>
+        <div class="detail-head">
+          <div class="detail-title-wrap">
+            <div class="detail-title-row">
+              <h2 id="detailTitle" class="detail-title">—</h2>
+              <span class="badge mode-badge" id="detailModeBadge">—</span>
+              <span class="badge status-badge" id="detailStatusBadge">—</span>
+            </div>
+            <div class="detail-meta">
+              <span class="task-id-inline" id="detailId">#</span>
+              <span class="dot-sep" aria-hidden="true">·</span>
+              <time id="detailCreated"></time>
+            </div>
+          </div>
+          <div class="export-actions" role="group" aria-label="导出结果">
+            <button type="button" class="btn btn-outline btn-sm" data-export="csv" disabled>导出 CSV</button>
+            <button type="button" class="btn btn-outline btn-sm" data-export="xlsx" disabled>导出 Excel</button>
+            <button type="button" class="btn btn-outline btn-sm" data-export="json" disabled>导出 JSON</button>
+          </div>
+        </div>
+
+        <div class="detail-progress">
+          <div class="progress progress-lg" id="detailProgress" role="progressbar" aria-label="任务进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="progress-fill" id="detailProgressFill" style="width:0%"></div>
+          </div>
+          <div class="detail-progress-meta">
+            <span class="detail-message" id="detailMessage">—</span>
+            <span class="detail-percent" id="detailPercent">0%</span>
+          </div>
+        </div>
+
+        <div class="detail-error" id="detailError" role="alert" hidden>
+          <strong>失败原因：</strong><span id="detailErrorText"></span>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">线索数</div>
+            <div class="stat-value" id="statResults">0</div>
+            <div class="stat-sub" id="statResultsSub">共发现 0 家</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">有邮箱</div>
+            <div class="stat-value" id="statEmails">0</div>
+            <div class="stat-sub" id="statEmailsSub">暂无邮箱</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">已富化</div>
+            <div class="stat-value" id="statEnriched">0</div>
+            <div class="stat-sub">官网邮箱 / 社媒</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">已分析</div>
+            <div class="stat-value" id="statAnalyzed">0</div>
+            <div class="stat-sub">定位与 AI 机会</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">关键词进度</div>
+            <div class="stat-value stat-value-sm" id="statQueries">0/0</div>
+            <div class="stat-sub" id="statQueriesSub">等待开始</div>
+          </div>
+        </div>
+
+        <div class="logs-block">
+          <button type="button" class="logs-toggle" id="logsToggle" aria-expanded="true" aria-controls="logsBody">
+            <svg class="chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            <span class="logs-title">运行日志</span>
+            <span class="logs-count" id="logsCount">0 条</span>
+            <span class="logs-hint">最近 300 条</span>
+          </button>
+          <div class="logs-body" id="logsBody">
+            <div class="log-list" id="logList" role="region" aria-label="运行日志" tabindex="0"></div>
+            <div class="log-empty" id="logsEmpty">暂无日志</div>
+          </div>
+        </div>
+
+        <div class="results-section" id="resultsSection">
+          <div class="results-toolbar">
+            <div class="results-title-wrap">
+              <h3 class="section-title">采集结果</h3>
+              <span class="results-total" id="resultsTotal">共 0 条</span>
+              <button class="btn btn-primary btn-sm" id="mailTaskBtn" aria-haspopup="dialog">Mail Task · 邮件审核</button>
+            </div>
+            <div class="results-controls">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                <input type="search" id="resultSearch" placeholder="搜索公司、行业、邮箱、地址…" aria-label="搜索采集结果" autocomplete="off" spellcheck="false">
+              </div>
+              <label class="page-size-label" for="pageSize">每页
+                <select id="pageSize">
+                  <option value="20" selected>20</option>
+                  <option value="50">50</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="table-wrap" id="tableWrap" hidden>
+            <table class="results-table">
+              <caption class="sr-only">当前任务的采集结果列表</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-company">公司名称</th>
+                  <th scope="col">行业</th>
+                  <th scope="col">电话</th>
+                  <th scope="col">邮箱</th>
+                  <th scope="col">网址</th>
+                  <th scope="col">评分 / 评论</th>
+                  <th scope="col" class="col-summary">公司定位与 AI 机会摘要</th>
+                  <th scope="col" class="col-actions">操作</th>
+                </tr>
+              </thead>
+              <tbody id="resultsBody"></tbody>
+            </table>
+          </div>
+
+          <div class="empty-state results-empty" id="resultsEmpty" hidden>
+            <div class="empty-title" id="resultsEmptyTitle"></div>
+            <p class="empty-desc" id="resultsEmptyDesc"></p>
+            <button type="button" class="btn btn-outline btn-sm" id="clearSearchBtn" hidden>清除搜索</button>
+          </div>
+
+          <nav class="pagination" id="pagination" aria-label="结果分页" hidden></nav>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="mailTask" aria-labelledby="mtTitle" aria-modal="true">
+    <header class="mt-bar">
+      <button class="btn btn-ghost btn-sm" id="mtBack" hidden>← 返回列表</button>
+      <h2 id="mtTitle" tabindex="-1">Mail Task</h2>
+      <button class="btn btn-outline btn-sm" id="mtLibrary">话术库</button>
+      <button class="icon-btn" id="mtClose" aria-label="关闭邮件工作台">×</button>
+    </header>
+    <div id="mtMessage" role="status"></div>
+    <div id="mtContent">
+      <section id="mtList">
+        <div id="mtFilters">
+          <label>搜索企业<input type="search" id="mtSearch" placeholder="名称、行业或地区"></label>
+          <label>采集邮箱<select id="mtEmail"><option value="">全部</option><option value="yes">有邮箱</option><option value="no">无邮箱</option></select></label>
+          <label>最低评分<input type="number" id="mtRating" min="0" max="5" step="0.1" placeholder="0–5"></label>
+          <label>审核状态<select id="mtStatus"><option value="">全部</option><option value="new">未生成</option><option value="draft">待审核</option><option value="approved">已批准</option></select></label>
+        </div>
+        <div class="mt-bar">
+          <label><input type="checkbox" id="mtAll"> 全选（最多 50 家）</label>
+          <span id="mtCount" aria-live="polite"></span>
+          <button class="btn btn-outline btn-sm" id="mtRefresh">刷新名单</button>
+          <button class="btn btn-primary" id="mtGenerate" disabled>批量生成</button>
+        </div>
+        <p class="hint">范围为当前任务全部企业。更改筛选会清空勾选，生成不会覆盖已有稿件。</p>
+        <div id="mtRows"></div>
+      </section>
+      <section id="mtEditor" hidden>
+        <div id="mtCompany"></div>
+        <details id="mtIncoming" hidden>
+          <summary>详情页有不同的邮件内容，现有稿件未覆盖</summary>
+          <p></p>
+          <button class="btn btn-outline" id="mtImport">将详情邮件载入编辑区（不保存）</button>
+        </details>
+        <div class="mt-grid">
+          <div class="mt-stack">
+            <label>收件人 · 单个邮箱<input type="text" id="mtRecipient" inputmode="email" autocomplete="off" list="mtAddresses"></label>
+            <datalist id="mtAddresses"></datalist>
+            <label>英文主题<input type="text" id="mtSubject" lang="en"></label>
+            <label>英文正文<textarea id="mtBody" rows="12" lang="en"></textarea></label>
+            <div class="mt-hook">
+              <label for="mtHookUrl">意向钩子地址 · 点击即表示对方有意向交谈</label>
+              <div class="mt-hook-row">
+                <input type="text" id="mtHookUrl" readonly spellcheck="false" aria-label="意向钩子地址">
+                <button class="btn btn-outline btn-sm" id="mtCopyHook" type="button">复制钩子地址</button>
+              </div>
+              <p class="hint">生成稿件时已自动插入正文末尾/祝福语之前；可复制后粘贴到正文任意位置自由编辑。</p>
+            </div>
+            <button class="btn btn-outline btn-sm" id="mtCopy">复制邮件</button>
+          </div>
+          <div class="mt-stack">
+            <label>AI 方案<textarea id="mtSolution" rows="4"></textarea></label>
+            <label>销售话术<textarea id="mtPitch" rows="3"></textarea></label>
+            <label>模拟案例 · 不代表真实业绩<textarea id="mtExample" rows="4"></textarea></label>
+            <div id="mtScore"></div>
+          </div>
+        </div>
+        <div class="mt-bar">
+          <button class="btn btn-outline" id="mtSave">保存并预评</button>
+          <button class="btn btn-outline" id="mtOptimize">优化并重评</button>
+          <button class="btn btn-primary" id="mtApprove">批准当前版本</button>
+        </div>
+        <div class="mt-bar mt-sender">
+          <label class="mt-sender-label" for="mtSender">发件账号</label>
+          <select id="mtSender" aria-describedby="mtSenderHint"></select>
+          <button class="btn btn-primary" id="mtSend">发送邮件</button>
+          <button class="btn btn-outline" id="mtOpen">用本机邮箱打开</button>
+        </div>
+        <p id="mtNotice" role="status"></p>
+        <p class="hint" id="mtSenderHint">发送需先批准当前版本，并选择已配置的发件邮箱；发送后会在下方登记“已发送”。未配置邮箱时可复制邮件或用本机邮箱打开。</p>
+        <fieldset id="mtRecord">
+          <legend>手动登记反馈</legend>
+          <div class="mt-bar">
+            <select id="mtFeedback" aria-label="反馈状态">
+              <option value="none">未登记</option><option value="sent">已发送</option>
+              <option value="positive">正向回复</option><option value="negative">负向回复</option><option value="meeting">已预约</option>
+            </select>
+            <textarea id="mtNote" rows="3" aria-label="反馈备注" placeholder="反馈备注（仅本地记录）"></textarea>
+            <button class="btn btn-outline" id="mtRegister">登记反馈</button>
+          </div>
+          <p class="hint" id="mtAdvice" hidden>建议先核对客户需求，缩小方案范围，减少邀约负担。若客户拒绝联系，请勿继续跟进。</p>
+        </fieldset>
+      </section>
+      <section id="mtShelf" hidden></section>
+    </div>
+  </dialog>
+
+  <!-- ============================== 自动发配置弹窗 ============================== -->
+  <dialog id="autoSendModal" aria-labelledby="asFormTitle" aria-modal="true">
+    <header class="as-dialog-head">
+      <h2 id="asFormTitle" tabindex="-1">添加行业格子</h2>
+      <button type="button" class="icon-btn" id="asCloseIcon" aria-label="关闭">×</button>
+    </header>
+    <form id="asForm" class="as-form" novalidate>
+      <label>行业名称（从已采集行业中选择或填写）
+        <input type="text" id="asIndustry" list="asIndustries" maxlength="80" required placeholder="例如：牙科">
+        <datalist id="asIndustries"></datalist>
+      </label>
+      <div class="as-kw" id="asKwBox">
+        <div class="as-kw-head">
+          <button type="button" class="btn btn-outline btn-sm" id="asFindKeywords">Google 相关关键词</button>
+          <span class="hint" id="asKwStatus">输入行业后自动查询 Google 搜索建议</span>
+        </div>
+        <div class="as-kw-list" id="asKwList" hidden></div>
+        <div class="as-kw-links" id="asKwLinks" hidden></div>
+      </div>
+      <div class="field-row">
+        <label>定时方式
+          <select id="asSchedule">
+            <option value="interval">按间隔循环</option>
+            <option value="daily">每天固定时间</option>
+          </select>
+        </label>
+        <label id="asIntervalField" class="as-interval">间隔（分钟）
+          <input type="number" id="asInterval" min="1" max="10080" step="1" value="60" inputmode="numeric">
+        </label>
+        <label id="asRunTimeField" hidden>每天运行时间
+          <input type="time" id="asRunTime" value="09:00">
+        </label>
+      </div>
+      <div class="field-row">
+        <label>规则预评最低门槛（0–100）
+          <input type="number" id="asMinScore" min="0" max="100" step="1" value="80" inputmode="numeric">
+        </label>
+        <label>每轮最多发送（1–10）
+          <input type="number" id="asBatch" min="1" max="10" step="1" value="1" inputmode="numeric">
+        </label>
+      </div>
+      <label>发件账号
+        <select id="asAccount" aria-describedby="asAccountHint"></select>
+      </label>
+      <p class="hint" id="asAccountHint">留空使用默认发件账号。自动发仅处理真实企业，草稿按规则预评达标后自动批准并发出；负反馈企业自动排除。</p>
+      <p class="hint as-account-empty" id="asAccountEmpty" hidden>
+        尚未配置发件邮箱账号，自动发无法发送。
+        <button type="button" class="btn btn-outline btn-sm" id="asGoAccounts">去设置添加发件账号</button>
+      </p>
+      <div id="asFormMsg" role="status"></div>
+      <div class="as-dialog-foot">
+        <button type="button" class="btn btn-ghost" id="asCancel">取消</button>
+        <button type="submit" class="btn btn-primary">保存格子</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="autoSendLogModal" aria-labelledby="asLogTitle" aria-modal="true">
+    <header class="as-dialog-head">
+      <h2 id="asLogTitle" tabindex="-1">自动发记录</h2>
+      <button type="button" class="icon-btn" id="asLogClose" aria-label="关闭">×</button>
+    </header>
+    <div id="asLogBody" class="as-log-body"></div>
+  </dialog>
+
+  <!-- ============================== 意向回调通知弹窗 ============================== -->
+  <dialog id="hookModal" aria-labelledby="hookTitle" aria-modal="true">
+    <header class="as-dialog-head">
+      <h2 id="hookTitle" tabindex="-1">客户意向回调</h2>
+      <button type="button" class="icon-btn" id="hookClose" aria-label="关闭意向通知">×</button>
+    </header>
+    <p class="hook-hint">客户点击邮件里的钩子链接或文字即记录一次意向回调；点击「查看任务」可跳到来源任务。</p>
+    <div id="hookList" class="hook-list"></div>
+  </dialog>
+
+  <!-- ============================== 详情弹窗 ============================== -->
+  <div class="modal-backdrop" id="detailModal" hidden>
+    <div class="modal-dialog modal-lg" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="detailModalTitle" class="modal-title">企业详情</h2>
+          <div class="modal-badges" id="detailModalBadges"></div>
+        </div>
+        <button type="button" class="icon-btn" id="detailModalClose" aria-label="关闭详情">×</button>
+      </div>
+      <div class="modal-body" id="detailModalBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="detailModalOk">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== 设置弹窗 ============================== -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" aria-describedby="settingsDesc">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h2 id="settingsTitle" class="modal-title">设置</h2>
+          <p id="settingsDesc" class="modal-sub">配置 AI 引擎与发件邮箱账号；AI 引擎不配置时使用本地规则生成行业、定位与 AI 机会建议。</p>
+        </div>
+        <button type="button" class="icon-btn" id="settingsCloseBtn" aria-label="关闭设置">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-status" id="settingsStatus">正在读取当前配置…</div>
+        <div class="field">
+          <label for="presetSelect">服务商预设</label>
+          <select id="presetSelect" aria-describedby="presetHint">
+            <option value="intranet">内网 · deepseek-v4.1-flash（免密）</option>
+            <option value="astra">OpenAI · GPT-6.3 Astra</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="openai">OpenAI</option>
+            <option value="qwen">通义千问</option>
+            <option value="custom">自定义</option>
+          </select>
+          <p class="hint" id="presetHint">选择预设后可修改地址和模型名。“测试连接”只测试当前表单，不会保存。</p>
+        </div>
+        <div class="field">
+          <label for="baseUrlInput">Base URL</label>
+          <input type="url" id="baseUrlInput" placeholder="http://10.210.33.99:8000/v1" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="modelInput">模型名称</label>
+          <input type="text" id="modelInput" placeholder="deepseek-v4.1-flash" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="field">
+          <label for="apiKeyInput">API Key</label>
+          <input type="password" id="apiKeyInput" placeholder="留空表示保持现有 Key 不变" autocomplete="new-password" spellcheck="false" aria-describedby="apiKeyHint">
+          <p class="hint" id="apiKeyHint" aria-live="polite"></p>
+        </div>
+        <div class="settings-test" id="settingsTestResult" role="status" aria-live="polite" hidden></div>
+        <p class="hint">API Key 仅保存在本机 <code>data/settings.json</code>，界面与接口响应中只显示打码结果。</p>
+
+        <hr class="settings-sep">
+        <section class="settings-block" aria-labelledby="maHeading">
+          <h3 id="maHeading" class="settings-block-title">发件邮箱账号</h3>
+          <p class="hint">配置后可在 Mail Task 中选择发件邮箱，用它作为发件人直接发送已批准的邮件。演示数据禁止外发。点击“保存账号”立即生效，密码仅保存在本机 <code>data/mail_accounts.json</code>。</p>
+          <div id="maList" class="ma-list"></div>
+          <div id="maForm" class="ma-form" hidden>
+            <div class="field-row">
+              <div class="field">
+                <label for="maName">备注名称 <span class="label-hint">可选</span></label>
+                <input type="text" id="maName" placeholder="销售邮箱" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="maEmail">发件邮箱</label>
+                <input type="email" id="maEmail" placeholder="sales@example.com" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="maProtocol">协议 / 加密</label>
+                <select id="maProtocol">
+                  <option value="smtps">SMTPS · SSL/TLS（465）</option>
+                  <option value="smtp" selected>SMTP · STARTTLS（587）</option>
+                  <option value="smtp_plain">SMTP · 明文 / 本地中继（25）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="maHost">SMTP 服务器</label>
+                <input type="text" id="maHost" placeholder="smtp.example.com" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="maPort">端口</label>
+                <input type="number" id="maPort" min="1" max="65535" step="1" inputmode="numeric">
+              </div>
+              <div class="field">
+                <label for="maUsername">用户名 <span class="label-hint">留空则用发件邮箱；无认证的中继请保持为空</span></label>
+                <input type="text" id="maUsername" placeholder="sales@example.com" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+            <div class="field">
+              <label for="maPassword">密码 / 授权码 <span class="label-hint">编辑时留空表示保持不变</span></label>
+              <input type="password" id="maPassword" autocomplete="new-password" spellcheck="false">
+            </div>
+            <div class="field field-check">
+              <label class="checkbox-label" for="maDefault">
+                <input type="checkbox" id="maDefault">
+                <span>设为默认发件账号</span>
+              </label>
+            </div>
+            <div class="ma-bar">
+              <button type="button" class="btn btn-outline btn-sm" id="maTest">测试连接</button>
+              <button type="button" class="btn btn-primary btn-sm" id="maSave">保存账号</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="maCancel">取消</button>
+              <button type="button" class="btn btn-ghost-danger btn-sm" id="maDelete">删除</button>
+            </div>
+            <div class="settings-test" id="maTestResult" role="status" aria-live="polite" hidden></div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="maAdd">添加邮箱账号</button>
+        </section>
+      </div>
+      <div class="modal-footer settings-footer">
+        <button type="button" class="btn btn-outline" id="settingsTestBtn">测试连接</button>
+        <button type="button" class="btn btn-ghost-danger" id="settingsClearBtn">清除 Key</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" id="settingsCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="settingsSaveBtn">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== Toast ============================== -->
+  <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
+</body>
+</html>

@@ -205,9 +205,13 @@ python scripts/export_demo.py
 1. 首页右上角「设置」→ 「发件邮箱账号」→ 添加账号：备注名、发件邮箱、协议/加密、SMTP 服务器、端口、用户名、密码或授权码，可勾选「设为默认发件账号」。
 2. 协议三选一：`SMTPS · SSL/TLS`（隐式 TLS，通常 465）、`SMTP · STARTTLS`（升级加密，通常 587）、`SMTP · 明文`（本地或内网中继，通常 25）。
    - Outlook.com / Microsoft 365 个人邮箱已禁用基本认证（用户名+密码或应用密码），用密码登录会提示「认证失败：该邮箱服务器已禁用基本认证」；需改用 OAuth2，或换用支持应用专用密码/授权码的 SMTP 邮箱（如 Gmail 应用专用密码、QQ/163 邮箱授权码、Resend/SendGrid 等）。
+   - Gmail 只接受「应用专用密码（App Password）」，不能用 Google 账号登录密码；需先在 Google 账号开启两步验证并生成 16 位授权码，用户名填完整邮箱地址。
    - 连接阶段 IPv4 优先并共享 12 秒预算（单地址最多 4 秒），测试/发送整次操作上限 30 秒，失败会尽快返回明确原因，不会挂到代理/Cloudflare 的 120 秒超时。
+   - 认证固定只用一种机制（优先 PLAIN，其次 LOGIN）：Python 3.12 的 `smtplib.login()` 失败后会继续尝试服务器公布的每种机制，Gmail 会在第一次 AUTH 被拒后直接断线，把真实的 535 掩盖成 “Connection unexpectedly closed”。
 3. 「测试连接」只做连通性与认证检查，不发信也不保存；「保存账号」立即写入本机 `data/mail_accounts.json`（密码仅存本机，接口只返回打码结果），编辑时密码留空表示保持不变。
+   - 连不通时会自动在**同一主机**并行试 465/SMTPS、587/STARTTLS、25/明文三组握手（只握手、不登录、不发信），在设置里逐条列出通/不通，并给出「套用建议组合」按钮，可一键改成可用组合再测。
 4. Mail Task 审核区底部有「发件账号」下拉，默认选中默认账号。「发送邮件」把所选账号写成 From 直接发出：仅限当前版本已批准、未改动、且非演示的企业；发送成功会写入新版本并把反馈记为「已发送」，发送失败会提示原因且不改动稿件。
+   - 每次发送都会写任务日志：`发送邮件：收件人 ← 发件人（版本 vN）`、`发送成功/失败：…`，以及一段 `SMTP 会话：`（服务器回应与协议命令，`AUTH` 载荷打码、邮件正文不记录）。失败时同一段会话直接显示在邮件工作台顶部，不必再去翻日志。
 5. 发送不等于客户回复，请仍需人工登记真实反馈；演示企业禁止外发。
 
 ### 意向钩子（客户点击意向通知）
@@ -279,8 +283,8 @@ python scripts/export_demo.py
 | GET | `/api/mail/library` | `{items: Mail[]}`，每条附 `name` 和 `industry`，排除演示 |
 | GET | `/api/mail/accounts` | `{items: 邮箱账号[]}`，不含密码，仅 `password_masked` / `has_password` |
 | PUT | `/api/mail/accounts` | `{"accounts":[...]}` 整体保存邮箱账号；`password` 留空表示沿用已保存的密码 |
-| POST | `/api/mail/accounts/test` | `{"account":{...}}` 测试 SMTP 连接与认证 → `{ok, message, latency_ms}`（不发信、不落盘） |
-| POST | `/api/tasks/{id}/mail/{result_id}/send` | `{"version":1,"account_id":"..."}` 用所选账号作发件人发送 → 最新 Mail；未批准/演示返回 400，版本过期返回 409 |
+| POST | `/api/mail/accounts/test` | `{"account":{...}}` 测试 SMTP 连接与认证 → `{ok, message, latency_ms}`；失败时附 `diagnosis`（各端口/协议通否）与 `advice`（建议组合）（不发信、不落盘） |
+| POST | `/api/tasks/{id}/mail/{result_id}/send` | `{"version":1,"account_id":"..."}` 用所选账号作发件人发送 → 最新 Mail（附 `send_log` 会话记录）；未批准/演示返回 400，版本过期返回 409，发送失败返回 502 并在 detail 里附 SMTP 会话 |
 | GET | `/api/auto-send/keywords?q=牙科` | Google 搜索建议相关词 + 专业工具链接：`{query, hl, gl, source("google"\|"local"), keywords, links, note}`；Google 不可达时自动退回本地扩展词；可选环境变量 `KEYWORD_PROXY` 指定代理 |
 | GET | `/api/hook/{token}` | 公开意向钩子：记录一次意向回调并返回“售前人员将联系您”确认页；无效 token 或任务/企业不存在返回 404 页面 |
 | GET | `/api/hooks/events?limit=100&offset=0&unread=false` | `{items, total, unseen}` 意向回调通知列表，每条含来源 `task_id`、`task_title`、`company`、`recipient`、`subject`、`ip`、`user_agent`、`referer`、`ts`、`seen` |

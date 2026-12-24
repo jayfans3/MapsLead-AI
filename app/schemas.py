@@ -70,11 +70,14 @@ class MailAccount(BaseModel, extra="forbid"):
     id: str = ""
     name: str = ""
     email: str = ""
+    auth: Literal["password", "oauth"] = "password"
     protocol: Literal["smtp", "smtps", "smtp_plain"] = "smtp"
     host: str = ""
     port: int | None = Field(default=None, ge=1, le=65535)
     username: str = ""
     password: str = ""
+    oauth_client_id: str = Field(default="", max_length=128)
+    oauth_tenant: str = Field(default="", max_length=64)
     is_default: bool = False
 
 

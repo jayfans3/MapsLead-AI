@@ -552,6 +552,43 @@
                 <input type="email" id="maEmail" placeholder="sales@example.com" autocomplete="off" spellcheck="false">
               </div>
             </div>
+            <div class="field">
+              <label for="maAuth">认证方式</label>
+              <select id="maAuth">
+                <option value="password" selected>密码 / 授权码（SMTP 用户名密码登录）</option>
+                <option value="oauth">OAuth2（Outlook / Microsoft 365 授权登录）</option>
+              </select>
+              <p class="hint">Outlook.com 个人邮箱已停用密码登录（应用密码同样会被拒）；这类邮箱请选择 OAuth2 并填写 Azure 应用的客户端 ID。</p>
+            </div>
+            <div id="maOAuthBlock" hidden>
+              <div class="field-row">
+                <div class="field">
+                  <label for="maOAuthClientId">Azure 客户端 ID <span class="label-hint">Application (client) ID</span></label>
+                  <input type="text" id="maOAuthClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="field">
+                  <label for="maOAuthTenant">租户 <span class="label-hint">个人/通用留空即 common</span></label>
+                  <input type="text" id="maOAuthTenant" placeholder="common" autocomplete="off" spellcheck="false">
+                </div>
+              </div>
+              <div class="ma-oauth-box">
+                <div class="ma-oauth-head">
+                  <span id="maOAuthStatus" class="ma-oauth-status">尚未授权</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="maOAuthAuthorize">授权 Outlook 账号</button>
+                  <button type="button" class="btn btn-ghost-danger btn-sm" id="maOAuthRevoke" hidden>取消授权</button>
+                </div>
+                <p class="hint">点击授权会先保存账号，再显示微软验证码与授权页面；在浏览器登录该 Outlook 账号并同意权限后自动完成。</p>
+                <div class="ma-oauth-flow" id="maOAuthFlow" hidden>
+                  <p class="hint">打开授权页面并输入下方验证码：<a id="maOAuthLink" href="https://microsoft.com/devicelogin" target="_blank" rel="noopener noreferrer">https://microsoft.com/devicelogin</a></p>
+                  <div class="ma-oauth-code-row">
+                    <code class="ma-oauth-code" id="maOAuthCode">—</code>
+                    <button type="button" class="btn btn-ghost btn-sm" id="maOAuthCopy">复制验证码</button>
+                  </div>
+                  <div class="settings-test is-pending" id="maOAuthFlowStatus" role="status" aria-live="polite"></div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="maOAuthCancel">取消等待</button>
+                </div>
+              </div>
+            </div>
             <div class="field-row">
               <div class="field">
                 <label for="maProtocol">协议 / 加密</label>
@@ -576,7 +613,7 @@
                 <input type="text" id="maUsername" placeholder="sales@example.com" autocomplete="off" spellcheck="false">
               </div>
             </div>
-            <div class="field">
+            <div class="field" id="maPasswordField">
               <label for="maPassword">密码 / 授权码 <span class="label-hint">编辑时留空表示保持不变</span></label>
               <input type="password" id="maPassword" autocomplete="new-password" spellcheck="false">
             </div>
@@ -588,11 +625,13 @@
             </div>
             <div class="ma-bar">
               <button type="button" class="btn btn-outline btn-sm" id="maTest">测试连接</button>
+              <button type="button" class="btn btn-outline btn-sm" id="maApplyAdvice" hidden>套用建议组合</button>
               <button type="button" class="btn btn-primary btn-sm" id="maSave">保存账号</button>
               <button type="button" class="btn btn-ghost btn-sm" id="maCancel">取消</button>
               <button type="button" class="btn btn-ghost-danger btn-sm" id="maDelete">删除</button>
             </div>
             <div class="settings-test" id="maTestResult" role="status" aria-live="polite" hidden></div>
+            <ul class="ma-diagnosis" id="maDiagnosis" hidden></ul>
           </div>
           <button type="button" class="btn btn-outline btn-sm" id="maAdd">添加邮箱账号</button>
         </section>

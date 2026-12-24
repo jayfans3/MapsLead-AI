@@ -378,6 +378,10 @@
     mailAccounts: [],
     mailAccountsLoaded: false,
     mailAccountDraft: null,
+    oauthFlowAccountId: null,
+    oauthPollTimer: null,
+    oauthFlowDeadline: 0,
+    oauthFlowInterval: 5,
     lastFocusBeforeModal: null,
     logsNearBottom: true,
   };
@@ -407,6 +411,10 @@
       'settingsCancelBtn', 'settingsSaveBtn', 'settingsCloseBtn',
       'maList', 'maForm', 'maName', 'maEmail', 'maProtocol', 'maHost', 'maPort', 'maUsername',
       'maPassword', 'maDefault', 'maAdd', 'maSave', 'maTest', 'maCancel', 'maDelete', 'maTestResult',
+      'maApplyAdvice', 'maDiagnosis',
+      'maAuth', 'maPasswordField', 'maOAuthBlock', 'maOAuthClientId', 'maOAuthTenant',
+      'maOAuthStatus', 'maOAuthAuthorize', 'maOAuthRevoke', 'maOAuthFlow', 'maOAuthLink',
+      'maOAuthCode', 'maOAuthCopy', 'maOAuthFlowStatus', 'maOAuthCancel',
       'toastContainer',
     ];
     ids.forEach(function (id) { dom[id] = $(id); });
@@ -1908,11 +1916,14 @@
       id: asString(draft.id),
       name: dom.maName.value.trim(),
       email: dom.maEmail.value.trim(),
+      auth: dom.maAuth.value === 'oauth' ? 'oauth' : 'password',
       protocol: dom.maProtocol.value,
       host: dom.maHost.value.trim(),
       port: Number.isFinite(port) && port > 0 ? port : null,
       username: dom.maUsername.value.trim(),
       password: dom.maPassword.value,
+      oauth_client_id: dom.maOAuthClientId.value.trim(),
+      oauth_tenant: dom.maOAuthTenant.value.trim(),
       is_default: !!dom.maDefault.checked,
     };
   }
@@ -1921,10 +1932,56 @@
     // 密码留空表示沿用已保存的密码，服务端不会清空。
     return {
       id: asString(account.id), name: asString(account.name), email: asString(account.email),
+      auth: account.auth === 'oauth' ? 'oauth' : 'password',
       protocol: asString(account.protocol) || 'smtp', host: asString(account.host),
       port: Number(account.port) || MA_PORTS[account.protocol] || 587,
-      username: asString(account.username), password: '', is_default: !!account.is_default,
+      username: asString(account.username), password: '',
+      oauth_client_id: asString(account.oauth_client_id), oauth_tenant: asString(account.oauth_tenant),
+      is_default: !!account.is_default,
     };
+  }
+
+  function newAccountId() {
+    const bytes = new Uint8Array(8);
+    const cryptoObj = window.crypto || window.msCrypto;
+    if (cryptoObj && cryptoObj.getRandomValues) {
+      cryptoObj.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+
+  function hideOAuthFlow() {
+    if (state.oauthPollTimer) {
+      window.clearTimeout(state.oauthPollTimer);
+      state.oauthPollTimer = null;
+    }
+    state.oauthFlowAccountId = null;
+    dom.maOAuthFlow.hidden = true;
+    dom.maOAuthFlowStatus.className = 'settings-test is-pending';
+    dom.maOAuthFlowStatus.textContent = '';
+  }
+
+  function syncMailAuthFields() {
+    const isOAuth = dom.maAuth.value === 'oauth';
+    dom.maPasswordField.hidden = isOAuth;
+    dom.maOAuthBlock.hidden = !isOAuth;
+    if (!isOAuth) {
+      hideOAuthFlow();
+      return;
+    }
+    const draft = state.mailAccountDraft || {};
+    const savedOAuth = !!(draft.id && draft.auth === 'oauth');
+    const authorized = !!(savedOAuth && draft.oauth_authorized);
+    dom.maOAuthStatus.className = 'ma-oauth-status ' + (authorized ? 'is-ok' : 'is-warn');
+    if (authorized) {
+      dom.maOAuthStatus.textContent = '已授权（OAuth2 令牌有效）';
+      dom.maOAuthRevoke.hidden = false;
+    } else {
+      dom.maOAuthStatus.textContent = savedOAuth ? '尚未授权，请点击右侧「授权 Outlook 账号」' : '尚未授权（点击授权会先保存账号）';
+      dom.maOAuthRevoke.hidden = true;
+    }
   }
 
   function renderMailAccounts() {
@@ -1934,13 +1991,19 @@
       return;
     }
     dom.maList.replaceChildren(...items.map(function (account) {
-      const detail = [account.email, account.protocol_label || account.protocol,
-        account.host + ':' + account.port, account.username].filter(Boolean).join(' · ');
+      const isOAuth = account.auth === 'oauth';
+      const detail = [account.email,
+        isOAuth ? 'OAuth2' : (account.protocol_label || account.protocol),
+        account.host + ':' + account.port,
+        isOAuth ? null : account.username].filter(Boolean).join(' · ');
+      const warn = isOAuth
+        ? (account.oauth_authorized ? null : 'OAuth 未授权，点击编辑后点击「授权 Outlook 账号」')
+        : (account.has_password ? null : '未设置密码，将跳过登录');
       return h('div', { class: 'ma-item' },
         h('div', { class: 'ma-item-main' },
           h('strong', { text: account.name || account.email }),
           h('small', { text: detail }),
-          account.has_password ? null : h('small', { class: 'ma-warn', text: '未设置密码，将跳过登录' }),
+          warn ? h('small', { class: 'ma-warn', text: warn }) : null,
           account.is_default ? h('span', { class: 'badge', text: '默认' }) : null),
         h('button', {
           class: 'btn btn-outline btn-sm', text: '编辑',
@@ -1953,6 +2016,10 @@
     state.mailAccountDraft = account ? Object.assign({}, account) : null;
     dom.maName.value = account ? asString(account.name) : '';
     dom.maEmail.value = account ? asString(account.email) : '';
+    dom.maAuth.value = account && account.auth === 'oauth' ? 'oauth' : 'password';
+    dom.maOAuthClientId.value = account ? asString(account.oauth_client_id) : '';
+    dom.maOAuthTenant.value = account ? asString(account.oauth_tenant) : '';
+    hideOAuthFlow();
     dom.maProtocol.value = account ? (asString(account.protocol) || 'smtp') : 'smtp';
     maLastProtocol = dom.maProtocol.value;
     dom.maHost.value = account ? asString(account.host) : '';
@@ -1964,13 +2031,19 @@
     dom.maForm.hidden = false;
     dom.maTestResult.hidden = true;
     dom.maTestResult.textContent = '';
+    dom.maApplyAdvice.hidden = true;
+    dom.maDiagnosis.hidden = true;
+    syncMailAuthFields();
     dom.maEmail.focus();
   }
 
   function closeMailAccountForm() {
     state.mailAccountDraft = null;
+    hideOAuthFlow();
     dom.maForm.hidden = true;
     dom.maTestResult.hidden = true;
+    dom.maApplyAdvice.hidden = true;
+    dom.maDiagnosis.hidden = true;
   }
 
   async function loadMailAccounts() {
@@ -1990,37 +2063,179 @@
 
   function mailAccountProblem(payload) {
     if (!payload.email || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(payload.email)) return '请填写有效的发件邮箱。';
+    if (payload.auth === 'oauth' && !payload.oauth_client_id) {
+      return 'OAuth2 账号需要填写 Azure 应用的客户端 ID（Application (client) ID）。';
+    }
     if (!payload.host || /\s/.test(payload.host)) return '请填写 SMTP 服务器地址。';
     if (!payload.port || payload.port < 1 || payload.port > 65535) return '请填写 1–65535 之间的端口。';
     return '';
   }
 
-  async function saveMailAccount() {
+  // 保存当前表单到服务端并返回保存后的账号（含 id / oauth_authorized）；校验失败返回 null。
+  async function persistMailAccount() {
     const payload = mailAccountPayload();
     const problem = mailAccountProblem(payload);
     if (problem) {
       toast(problem, 'warning');
-      return;
+      return null;
     }
-    const list = (state.mailAccounts || []).map(accountStub);
-    const draft = state.mailAccountDraft;
+    const draft = state.mailAccountDraft || {};
+    const id = asString(draft.id) || newAccountId();
+    const isOAuth = payload.auth === 'oauth';
     const entry = {
-      id: payload.id, name: payload.name, email: payload.email, protocol: payload.protocol,
-      host: payload.host, port: payload.port, username: payload.username,
-      password: payload.password, is_default: payload.is_default,
+      id: id, name: payload.name, email: payload.email, auth: payload.auth,
+      protocol: payload.protocol, host: payload.host, port: payload.port,
+      username: payload.username, password: isOAuth ? '' : payload.password,
+      oauth_client_id: isOAuth ? payload.oauth_client_id : '',
+      oauth_tenant: isOAuth ? payload.oauth_tenant : '',
+      is_default: payload.is_default,
     };
-    const index = draft && draft.id ? list.findIndex(function (a) { return a.id === draft.id; }) : -1;
+    const list = (state.mailAccounts || []).map(accountStub);
+    const index = draft.id ? list.findIndex(function (a) { return a.id === draft.id; }) : -1;
     if (index >= 0) list[index] = entry;
     else list.push(entry);
+    const data = await apiFetch(API.mailAccounts, { method: 'PUT', json: { accounts: list } });
+    state.mailAccounts = (data && data.items) || [];
+    const saved = (state.mailAccounts || []).find(function (a) { return a.id === id; }) || null;
+    if (saved) state.mailAccountDraft = Object.assign({}, saved);
+    return saved;
+  }
+
+  async function saveMailAccount() {
     try {
-      const data = await apiFetch(API.mailAccounts, { method: 'PUT', json: { accounts: list } });
-      state.mailAccounts = (data && data.items) || [];
+      const saved = await persistMailAccount();
+      if (!saved) return;
       closeMailAccountForm();
       renderMailAccounts();
       toast('邮箱账号已保存', 'success');
     } catch (err) {
       toast(err.message || '保存邮箱账号失败', 'error');
     }
+  }
+
+  // ---------------------------------------------------------------- OAuth2 设备码授权
+
+  function oauthAccountPath(accountId, suffix) {
+    return API.mailAccounts + '/' + encodeURIComponent(accountId) + '/oauth' + (suffix || '');
+  }
+
+  async function startMailOAuth() {
+    if (dom.maOAuthAuthorize.disabled) return;
+    dom.maOAuthAuthorize.disabled = true;
+    try {
+      const saved = await persistMailAccount();
+      if (!saved || !saved.id) return;
+      hideOAuthFlow();
+      renderMailAccounts();
+      syncMailAuthFields();
+      const info = (await apiFetch(oauthAccountPath(saved.id, '/start'), { method: 'POST' })) || {};
+      openOAuthFlow(saved.id, info);
+    } catch (err) {
+      toast(err.message || '发起 OAuth 授权失败', 'error');
+    } finally {
+      dom.maOAuthAuthorize.disabled = false;
+    }
+  }
+
+  function openOAuthFlow(accountId, info) {
+    const uri = asString(info.verification_uri) || 'https://microsoft.com/devicelogin';
+    dom.maOAuthLink.href = uri;
+    dom.maOAuthLink.textContent = uri;
+    dom.maOAuthCode.textContent = asString(info.user_code) || '—';
+    dom.maOAuthFlow.hidden = false;
+    dom.maOAuthFlowStatus.className = 'settings-test is-pending';
+    dom.maOAuthFlowStatus.textContent = asString(info.message) || '等待您在浏览器中完成登录并同意授权…';
+    const expires = toFiniteNumber(info.expires_in);
+    const interval = toFiniteNumber(info.interval);
+    state.oauthFlowAccountId = accountId;
+    state.oauthFlowDeadline = Date.now() + (expires !== null ? expires : 900) * 1000;
+    state.oauthFlowInterval = Math.max(5, interval !== null ? interval : 5);
+    scheduleOAuthPoll(accountId);
+  }
+
+  function scheduleOAuthPoll(accountId) {
+    if (state.oauthPollTimer) window.clearTimeout(state.oauthPollTimer);
+    state.oauthPollTimer = window.setTimeout(function () {
+      state.oauthPollTimer = null;
+      pollMailOAuth(accountId);
+    }, state.oauthFlowInterval * 1000);
+  }
+
+  async function pollMailOAuth(accountId) {
+    if (state.oauthFlowAccountId !== accountId) return;
+    if (Date.now() > state.oauthFlowDeadline) {
+      dom.maOAuthFlowStatus.className = 'settings-test is-err';
+      dom.maOAuthFlowStatus.textContent = '验证码已过期，请点击「取消等待」后重新点击授权。';
+      return;
+    }
+    try {
+      const res = (await apiFetch(oauthAccountPath(accountId, '/poll'), { method: 'POST' })) || {};
+      if (state.oauthFlowAccountId !== accountId) return;
+      if (res.status === 'success') {
+        toast('OAuth 授权成功', 'success');
+        hideOAuthFlow();
+        await loadMailAccounts();
+        const saved = (state.mailAccounts || []).find(function (a) { return a.id === accountId; });
+        if (saved) state.mailAccountDraft = Object.assign({}, saved);
+        syncMailAuthFields();
+        renderMailAccounts();
+        return;
+      }
+      if (res.status === 'pending') {
+        const next = Number(res.interval);
+        if (Number.isFinite(next) && next > 0) state.oauthFlowInterval = Math.max(5, next);
+        dom.maOAuthFlowStatus.textContent = asString(res.message) || '等待您在浏览器中完成登录并同意授权…';
+        scheduleOAuthPoll(accountId);
+        return;
+      }
+      dom.maOAuthFlowStatus.className = 'settings-test is-err';
+      dom.maOAuthFlowStatus.textContent = asString(res.message) || 'OAuth 授权失败，请重试。';
+      toast(dom.maOAuthFlowStatus.textContent, 'error');
+    } catch (err) {
+      if (state.oauthFlowAccountId !== accountId) return;
+      dom.maOAuthFlowStatus.className = 'settings-test is-err';
+      dom.maOAuthFlowStatus.textContent = '查询授权状态失败：' + (err.message || '无法连接后端服务');
+      state.oauthFlowInterval = Math.min(15, state.oauthFlowInterval + 2);
+      scheduleOAuthPoll(accountId);
+    }
+  }
+
+  async function revokeMailOAuth() {
+    const draft = state.mailAccountDraft;
+    if (!draft || !draft.id) return;
+    if (!window.confirm('确定清除该账号的 OAuth2 授权？清除后需重新点击授权才能发信。')) return;
+    try {
+      await apiFetch(oauthAccountPath(draft.id, ''), { method: 'DELETE' });
+      hideOAuthFlow();
+      await loadMailAccounts();
+      const saved = (state.mailAccounts || []).find(function (a) { return a.id === draft.id; });
+      if (saved) state.mailAccountDraft = Object.assign({}, saved);
+      syncMailAuthFields();
+      renderMailAccounts();
+      toast('已清除 OAuth 授权', 'success');
+    } catch (err) {
+      toast(err.message || '清除 OAuth 授权失败', 'error');
+    }
+  }
+
+  async function copyOAuthCode() {
+    const code = asString(dom.maOAuthCode.textContent).trim();
+    if (!code) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(code);
+        toast('验证码已复制', 'success');
+        return;
+      }
+    } catch (e) { /* 退化到选中文本 */ }
+    const range = document.createRange();
+    range.selectNodeContents(dom.maOAuthCode);
+    const selection = window.getSelection();
+    if (selection) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    toast('已选中验证码，请按 Ctrl+C 复制', 'info');
   }
 
   async function deleteMailAccount() {
@@ -2050,6 +2265,8 @@
     dom.maTestResult.hidden = false;
     dom.maTestResult.className = 'settings-test is-pending';
     dom.maTestResult.textContent = '正在测试 SMTP 连接，请稍候…';
+    dom.maApplyAdvice.hidden = true;
+    dom.maDiagnosis.hidden = true;
     try {
       const res = (await apiFetch(API.mailAccountsTest, { method: 'POST', json: { account: payload } })) || {};
       const ok = !!res.ok;
@@ -2058,6 +2275,24 @@
       dom.maTestResult.className = 'settings-test ' + (ok ? 'is-ok' : 'is-err');
       dom.maTestResult.textContent = (ok ? '连接成功' : '连接失败') + '：' + msg +
         (latency !== null ? '（耗时 ' + Math.round(latency) + ' ms）' : '');
+      // 连不通时展示同主机各端口/协议的诊断结果，并提供一键套用建议组合。
+      const diagnosis = res.diagnosis || null;
+      const advice = res.advice || null;
+      if (diagnosis && Array.isArray(diagnosis.results)) {
+        dom.maDiagnosis.replaceChildren(...diagnosis.results.map(function (item) {
+          return h('li', {
+            class: item.ok ? 'is-ok' : 'is-err',
+            text: `${protocolLabel(item.protocol)} · ${item.port} —— ${item.ok ? '可连接' : '不通：' + item.message}`,
+          });
+        }));
+        dom.maDiagnosis.hidden = false;
+      }
+      if (advice && advice.protocol) {
+        dom.maApplyAdvice.textContent = '套用建议：' + asString(advice.label || '');
+        dom.maApplyAdvice.dataset.protocol = advice.protocol;
+        dom.maApplyAdvice.dataset.port = String(advice.port || '');
+        dom.maApplyAdvice.hidden = false;
+      }
       toast(ok ? '邮箱连接测试成功' : '邮箱连接测试失败', ok ? 'success' : 'error');
     } catch (err) {
       dom.maTestResult.className = 'settings-test is-err';
@@ -2066,6 +2301,10 @@
     } finally {
       dom.maTest.disabled = false;
     }
+  }
+
+  function protocolLabel(protocol) {
+    return { smtps: 'SMTPS · SSL/TLS', smtp: 'SMTP · STARTTLS', smtp_plain: 'SMTP · 明文' }[protocol] || asString(protocol);
   }
 
   // ====================================================================== 轮询
@@ -2410,10 +2649,10 @@
 
     // 设置弹窗
     dom.openSettingsBtn.addEventListener('click', openSettingsModal);
-    dom.settingsCloseBtn.addEventListener('click', function () { closeModal(dom.settingsModal); });
-    dom.settingsCancelBtn.addEventListener('click', function () { closeModal(dom.settingsModal); });
+    dom.settingsCloseBtn.addEventListener('click', function () { hideOAuthFlow(); closeModal(dom.settingsModal); });
+    dom.settingsCancelBtn.addEventListener('click', function () { hideOAuthFlow(); closeModal(dom.settingsModal); });
     dom.settingsModal.addEventListener('click', function (ev) {
-      if (ev.target === dom.settingsModal) closeModal(dom.settingsModal);
+      if (ev.target === dom.settingsModal) { hideOAuthFlow(); closeModal(dom.settingsModal); }
     });
     dom.settingsSaveBtn.addEventListener('click', saveSettings);
     dom.settingsTestBtn.addEventListener('click', testSettings);
@@ -2421,12 +2660,41 @@
     dom.maAdd.addEventListener('click', function () { openMailAccountForm(null); });
     dom.maSave.addEventListener('click', saveMailAccount);
     dom.maTest.addEventListener('click', testMailAccount);
+    dom.maApplyAdvice.addEventListener('click', function () {
+      const protocol = dom.maApplyAdvice.dataset.protocol;
+      const port = Number(dom.maApplyAdvice.dataset.port);
+      if (!protocol || !port) return;
+      dom.maProtocol.value = protocol;
+      maLastProtocol = protocol;
+      dom.maPort.value = port;
+      dom.maApplyAdvice.hidden = true;
+      testMailAccount();
+    });
     dom.maCancel.addEventListener('click', closeMailAccountForm);
     dom.maDelete.addEventListener('click', deleteMailAccount);
     dom.maProtocol.addEventListener('change', function () {
       const port = Number(dom.maPort.value);
       if (!port || port === MA_PORTS[maLastProtocol]) dom.maPort.value = MA_PORTS[dom.maProtocol.value];
       maLastProtocol = dom.maProtocol.value;
+    });
+    dom.maAuth.addEventListener('change', function () {
+      if (dom.maAuth.value === 'oauth') {
+        if (!dom.maHost.value.trim()) dom.maHost.value = 'smtp-mail.outlook.com';
+        if (dom.maProtocol.value === 'smtps' || !Number(dom.maPort.value)) {
+          dom.maProtocol.value = 'smtp';
+          dom.maPort.value = 587;
+          maLastProtocol = 'smtp';
+        }
+      }
+      hideOAuthFlow();
+      syncMailAuthFields();
+    });
+    dom.maOAuthAuthorize.addEventListener('click', startMailOAuth);
+    dom.maOAuthRevoke.addEventListener('click', revokeMailOAuth);
+    dom.maOAuthCopy.addEventListener('click', copyOAuthCode);
+    dom.maOAuthCancel.addEventListener('click', function () {
+      hideOAuthFlow();
+      syncMailAuthFields();
     });
 
     dom.presetSelect.addEventListener('change', function () {
@@ -2502,7 +2770,8 @@
   let mailTask;
   function init() {
     cacheDom();
-    mailTask = window.initMailTask?.({ $, h, apiFetch, mailtoHref, current: () => state.selectedTask });
+    mailTask = window.initMailTask?.({ $, h, apiFetch, mailtoHref, current: () => state.selectedTask,
+      refreshLogs: () => fetchLogs({ force: true }) });
     $('mailTaskBtn').disabled = !mailTask;
     window.initAutoSend?.({ $, h, apiFetch, toast });
     window.initHooks?.({

@@ -36,10 +36,13 @@ class LineReader:
 class FakeSMTP:
     """最小 SMTP 服务器：支持明文、STARTTLS 和隐式 TLS，并记录收到的邮件。"""
 
-    def __init__(self, *, implicit_tls: bool = False, starttls: bool = False, cert=None) -> None:
+    def __init__(self, *, implicit_tls: bool = False, starttls: bool = False, cert=None,
+                 auth_reply: bytes | None = None, close_after_auth: bool = False) -> None:
         self.implicit_tls = implicit_tls
         self.starttls = starttls
         self.cert = cert
+        self.auth_reply = auth_reply
+        self.close_after_auth = close_after_auth
         self.messages: list[str] = []
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -112,6 +115,8 @@ class FakeSMTP:
             if command.startswith(b"EHLO"):
                 if self.starttls:
                     conn.sendall(b"250-fake\r\n250-STARTTLS\r\n250-SIZE 1000000\r\n250 HELP\r\n")
+                elif self.auth_reply is not None:
+                    conn.sendall(b"250-fake\r\n250-AUTH PLAIN\r\n250-SIZE 1000000\r\n250 HELP\r\n")
                 else:
                     conn.sendall(b"250-fake\r\n250-SIZE 1000000\r\n250 HELP\r\n")
             elif command.startswith(b"HELO"):
@@ -123,6 +128,13 @@ class FakeSMTP:
                     conn.sendall(b"220 Ready to start TLS\r\n")
                     conn = self._server_context().wrap_socket(conn, server_side=True)
                     reader = LineReader(conn)
+            elif command.startswith(b"AUTH"):
+                if self.auth_reply is None:
+                    conn.sendall(b"502 AUTH not supported\r\n")
+                else:
+                    conn.sendall(self.auth_reply)
+                    if self.close_after_auth:
+                        break  # Gmail 式的行为：认证被拒后直接断开连接
             elif command.startswith((b"MAIL", b"RCPT")):
                 conn.sendall(b"250 OK\r\n")
             elif command.startswith(b"DATA"):
@@ -285,3 +297,44 @@ def test_basic_auth_disabled_is_reported_clearly():
     ok, message = mail_accounts._fail(error, {})
     assert ok is False
     assert "基本认证" in message and "OAuth2" in message
+
+
+# ------------------------------------------------------------------ 认证与会话记录
+
+def test_auth_rejection_is_reported_even_when_server_closes_connection():
+    """Gmail 在 AUTH 被拒后会直接断线，真正的 535 不能被掩盖成连接错误。"""
+    with FakeSMTP(auth_reply=b"535 5.7.8 Username and Password not accepted\r\n",
+                  close_after_auth=True) as server:
+        cfg = account(server, "smtp_plain")
+        cfg["username"] = "sales@example.com"
+        cfg["password"] = "wrong-password"
+        ok, message = mail_accounts.test_connection(cfg)
+    assert ok is False
+    assert "认证失败" in message
+    assert "Username and Password not accepted" in message
+
+
+def test_transcript_records_protocol_but_hides_credentials_and_body():
+    with FakeSMTP(auth_reply=b"235 ok\r\n") as server:
+        cfg = account(server, "smtp_plain")
+        cfg["username"] = "sales@example.com"
+        cfg["password"] = "secret-123"
+        transcript = mail_accounts.Transcript()
+        mail_accounts.send_message(cfg, MAIL, transcript)
+    text = transcript.text()
+    assert "AUTH PLAIN ***" in text
+    assert "secret-123" not in text
+    assert "Would you be open to a 15-minute demo?" not in text
+    assert "rcpt to" in text.lower()
+    assert "250" in text
+
+
+def test_diagnose_lists_common_port_combinations():
+    with FakeSMTP() as server:
+        cfg = account(server, "smtp_plain")
+        cfg["port"] = server.port + 1
+        report = mail_accounts.diagnose_account(cfg)
+    ports = {item["port"] for item in report["results"]}
+    assert {465, 587, 25} <= ports
+    assert report["current"]["port"] == server.port + 1
+    assert report["advice"] is None or "protocol" in report["advice"]

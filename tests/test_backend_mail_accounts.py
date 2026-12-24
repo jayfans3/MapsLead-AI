@@ -194,6 +194,78 @@ def test_unknown_account_is_rejected(client):
     assert response.status_code == 404
 
 
+# ------------------------------------------------------------------ 发送日志
+
+def test_successful_send_writes_task_logs(client, monkeypatch):
+    from app import db, mail_accounts
+
+    saved = client.put(ACCOUNTS, json={"accounts": [account()]}).raise_for_status().json()["items"][0]
+    task_id, result_id = seed_task(client)
+    mail = prepare_mail(client, task_id, result_id)
+
+    def fake_send(cfg, payload, transcript=None):
+        assert transcript is not None
+        transcript.write("send: 'AUTH PLAIN ***'\n")
+        transcript.write("reply: b'235 ok'\n")
+
+    monkeypatch.setattr(mail_accounts, "send_message", fake_send)
+    response = client.post(f"/api/tasks/{task_id}/mail/{result_id}/send",
+                           json={"version": mail["version"], "account_id": saved["id"]})
+    assert response.status_code == 200, response.text
+    logs = db.get_logs(task_id, limit=50)
+    text = "\n".join(item["message"] for item in logs)
+    assert "发送邮件" in text and "发送成功" in text
+    assert "SMTP 会话" in text and "235 ok" in text
+
+
+def test_failed_send_returns_smtp_session_and_logs_it(client, monkeypatch):
+    from app import db, mail_accounts
+
+    saved = client.put(ACCOUNTS, json={"accounts": [account()]}).raise_for_status().json()["items"][0]
+    task_id, result_id = seed_task(client)
+    mail = prepare_mail(client, task_id, result_id)
+
+    def fake_send(cfg, payload, transcript=None):
+        transcript.write("reply: b'535 5.7.8 Username and Password not accepted'\n")
+        raise mail_accounts.MailSendError("认证失败：授权码无效")
+
+    monkeypatch.setattr(mail_accounts, "send_message", fake_send)
+    response = client.post(f"/api/tasks/{task_id}/mail/{result_id}/send",
+                           json={"version": mail["version"], "account_id": saved["id"]})
+    assert response.status_code == 502
+    detail = response.json()["detail"]
+    assert "授权码无效" in detail
+    assert "SMTP 会话" in detail and "Username and Password not accepted" in detail
+    logs = db.get_logs(task_id, limit=50)
+    text = "\n".join(item["message"] for item in logs)
+    assert "发送失败" in text and "SMTP 会话" in text
+
+
+def test_account_test_reports_diagnosis_and_advice(client, monkeypatch):
+    from app import mail_accounts
+
+    def fake_test(cfg, transcript=None):
+        return False, "无法连接 SMTP 服务器：连接被拒绝"
+
+    def fake_diagnose(cfg):
+        return {
+            "host": cfg["host"],
+            "current": {"protocol": cfg["protocol"], "port": cfg["port"]},
+            "results": [{"protocol": "smtps", "port": 465, "ok": True, "message": "握手正常"}],
+            "advice": {"protocol": "smtps", "port": 465, "label": "SMTPS · SSL/TLS · 465"},
+        }
+
+    monkeypatch.setattr(mail_accounts, "test_connection", fake_test)
+    monkeypatch.setattr(mail_accounts, "diagnose_account", fake_diagnose)
+    response = client.post(f"{ACCOUNTS}/test", json={"account": account()})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["ok"] is False
+    assert data["advice"]["port"] == 465
+    assert data["diagnosis"]["results"][0]["ok"] is True
+    assert "建议改用" in data["message"]
+
+
 # ------------------------------------------------------------------ 发送期间不占用数据库写锁
 
 def test_send_does_not_hold_write_lock_during_smtp(client, monkeypatch):

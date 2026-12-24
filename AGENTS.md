@@ -120,13 +120,15 @@ POST /api/tasks/{id}/mail/{result_id}   -> Mail（version + action，改稿重�
 GET  /api/mail/library                  -> {items: 已批准的优选话术[]}
 GET  /api/mail/accounts                 -> {items: 发件邮箱账号[]}（不含密码，仅 password_masked/has_password）
 PUT  /api/mail/accounts                 -> {items: 发件邮箱账号[]}（整体保存；password 留空=沿用已保存密码）
-POST /api/mail/accounts/test            -> {ok, message, latency_ms}（测试 SMTP 连接与认证，不发信、不落盘）
-POST /api/tasks/{id}/mail/{result_id}/send -> Mail（version + account_id，用所选账号作发件人发送）
+POST /api/mail/accounts/test            -> {ok, message, latency_ms, diagnosis?, advice?}（测试 SMTP 连接与认证，不发信、不落盘；失败时自动诊断同主机常用端口/协议）
+POST /api/tasks/{id}/mail/{result_id}/send -> Mail（version + account_id，用所选账号作发件人发送；响应附带 send_log 会话记录）
 ```
 Task：`id, title, mode("demo"|"live"), status("queued"|"running"|"completed"|"failed"|"cancelled"), progress(0-100), message, error, params, total_queries, done_queries, places_found, enriched_count, ai_done_count, results_count, email_count, created_at, started_at, finished_at`。`params` 中代理密码用 `mask_proxy` 打码。
 Result：results 字段（emails/ai_opportunities 为 list，hours/extra 为 dict）+ `id, task_id`。
 结果分页每条 `extra.outreach` 提供 `solution`（中文方案）、`pitch`（中文销售话术）、`subject` 和 `body`（英文邮件主题和正文，含方案和邀约）、`source`（本地规则或 AI 大模型）。新分析复用现有模型调用；历史、演示或模型缺失时本地补齐，不覆盖既有 extra。邮件草稿须经当前版本审核后方可打开默认邮箱，打开不等于发出；禁止演示外发。预评分和人工登记的真实反馈分开，模拟案例须标注。详情见 docs/plans/2026-12-21-mail-task.md。
-发件邮箱账号（发件人选择）：账号字段 `id, name, email, protocol("smtp"=STARTTLS|"smtps"=隐式 SSL|"smtp_plain"=明文), host, port, username, password, is_default`，最多 20 个，只保存在本机 `data/mail_accounts.json`，接口只返回打码密码。首页「设置」里可新增/编辑/删除账号并「测试连接」（只连 SMTP 与认证，不发信、不落盘）。Mail Task 审核区从已配置账号列表中选择发件人，「发送邮件」把该账号作为 From 直接发出：仅限当前版本已批准、未改动、非演示的企业；发送成功写入新版本（`sent_from`、`sent_at`、`feedback="sent"`），版本过期返回 409，发送失败返回 502 且不落版本。发送仍不等于客户回复，反馈需人工登记。
+发件邮箱账号（发件人选择）：账号字段 `id, name, email, auth("password"|"oauth"), protocol("smtp"=STARTTLS|"smtps"=隐式 SSL|"smtp_plain"=明文), host, port, username, password, is_default`，最多 20 个，只保存在本机 `data/mail_accounts.json`，接口只返回打码密码。首页「设置」里可新增/编辑/删除账号并「测试连接」（只连 SMTP 与认证，不发信、不落盘）。测试失败时后端会在同一主机并行试 465/SMTPS、587/STARTTLS、25/明文三组握手（不登录、不发信），返回 `diagnosis.results`（每组通/不通）与 `advice`（建议组合），前端展示清单并提供「套用建议组合」。Mail Task 审核区从已配置账号列表中选择发件人，「发送邮件」把该账号作为 From 直接发出：仅限当前版本已批准、未改动、非演示的企业；发送成功写入新版本（`sent_from`、`sent_at`、`feedback="sent"`），版本过期返回 409，发送失败返回 502 且不落版本。发送仍不等于客户回复，反馈需人工登记。
+SMTP 认证：固定只用一种机制（优先 PLAIN，其次 LOGIN），不用 `smtplib.login()`——它在失败后会继续尝试服务器公布的每种机制，Gmail 会在第一次 AUTH 被拒后直接断线，把真实的 535 掩盖成 "Connection unexpectedly closed"。断线时用服务器最后一条回应还原成认证错误。
+发送日志：每次发送（手动与自动发）都写任务日志——"发送邮件：收件人 ← 发件人（版本 vN）"、"发送成功/失败：…"、以及"SMTP 会话：…"（协议命令与服务器回应，`AUTH` 载荷打码、邮件正文不记录）。失败时同一段会话也随 502 的 detail 返回，前端直接显示在邮件工作台顶部。
 新安装默认设置：base_url `http://10.210.33.99:8000/v1`，model `deepseek-v4.1-flash`。仅该内网预设免密直连，不发送 Authorization，configured=true；其他预设无 Key 时用本地规则。保留旧显式配置，避免跨服务传递密钥。API Key 只保存在 `data/settings.json`，响应中打码。离线测试须模拟内网模型或显式选择本地规则。
 导入任务：`queries` 优先；否则 `keywords × locations` 组合为 `"{kw} in {loc}"`；无 locations 时直接用 keywords；无有效查询返回 400。
 默认 live，空库启动不生成任务，首页优先展示真实任务；历史演示保留，但不自动打开。仅用户显式选择“运行离线演示”或提交 demo=true 时运行 demo，忽略输入，固定 12 家演示企业，模拟 5–10 秒进度。真实采集失败不得用演示数据填充。

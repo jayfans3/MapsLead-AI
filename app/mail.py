@@ -7,6 +7,7 @@ demo guard and transactional version write.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import re
 import threading
@@ -16,7 +17,7 @@ from typing import Annotated, Callable, Literal
 from fastapi import APIRouter, Body, HTTPException, Path
 from pydantic import BaseModel, Field
 
-from . import db, hooks, mail_accounts, mail_content
+from . import db, hooks, mail_accounts, mail_content, mail_oauth
 from .schemas import MailAccountList, MailAccountTest, SendMail
 
 router = APIRouter(prefix="/api", tags=["Mail"])
@@ -204,6 +205,17 @@ def _load_approved(conn, task_id: str, result_id: int, *,
     return old
 
 
+def _accepts_transcript(target) -> bool:
+    """发信函数是否支持第三个参数（会话记录）；兼容旧的两参数实现与测试替身。"""
+    try:
+        parameters = inspect.signature(target).parameters
+    except (TypeError, ValueError):
+        return False
+    if "transcript" in parameters:
+        return True
+    return len(parameters) >= 3
+
+
 def deliver_mail(task_id: str, result_id: int, account: dict, *,
                  version: int | None = None, auto: bool = False,
                  sender: Callable[[dict, dict], None] | None = None) -> dict:
@@ -212,15 +224,29 @@ def deliver_mail(task_id: str, result_id: int, account: dict, *,
     SMTP 网络等待期间不占用 SQLite 写事务，避免其它写操作 ``database is locked``；
     同一封邮件由 result_lock 串行化，发送期间禁止编辑该邮件。
     SMTP 超时上限 30 秒；发送失败抛 MailFlowError(502) 且不写版本。
+    发送过程（SMTP 命令与服务器回应）会写入任务日志，便于排查失败原因。
     """
     with result_lock(task_id, result_id):
         with db._db() as conn:
             old = _load_approved(conn, task_id, result_id, version=version)
-        try:
-            (sender or mail_accounts.send_message)(account, old)
-        except mail_accounts.MailSendError as error:
-            raise MailFlowError(502, str(error)) from None
         prefix = "自动发" if auto else ""
+        recipient = str(old.get("recipient") or "").strip()
+        transcript = mail_accounts.Transcript()
+        db.add_log(task_id, f"{prefix}发送邮件：{recipient} ← {account.get('email')}"
+                            f"（版本 v{old.get('version')}）")
+        try:
+            target = sender or mail_accounts.send_message
+            if _accepts_transcript(target):
+                target(account, old, transcript)
+            else:
+                target(account, old)
+        except mail_accounts.MailSendError as error:
+            session = transcript.text()
+            db.add_log(task_id, f"{prefix}发送失败：{recipient} —— {error}", "error")
+            if session:
+                db.add_log(task_id, f"SMTP 会话：\n{session}", "error")
+            detail = str(error) + (f"\n\nSMTP 会话：\n{session}" if session else "")
+            raise MailFlowError(502, detail) from None
         note = f"{prefix}由 {account.get('email')} 发送"
         if old.get("note"):
             note = f"{old['note']}；{note}"
@@ -243,7 +269,12 @@ def deliver_mail(task_id: str, result_id: int, account: dict, *,
                 (result_id, old["version"]),
             )
             _write(conn, mail)
-        return mail
+        session = transcript.text()
+        db.add_log(task_id, f"{prefix}发送成功：{recipient}（{mail.get('sent_at')}）")
+        if session:
+            db.add_log(task_id, f"SMTP 会话：\n{session}")
+        # 会话记录只随响应返回，不写进邮件版本（避免污染持久化的 payload）。
+        return dict(mail, send_log=session)
 
 
 @router.post("/tasks/{task_id}/mail")
@@ -351,15 +382,70 @@ def put_accounts(body: MailAccountList) -> dict:
 
 @router.post("/mail/accounts/test")
 async def test_account(body: MailAccountTest) -> dict:
-    """测试 SMTP 连接与认证，不发送邮件、不落盘。"""
+    """测试 SMTP 连接与认证，不发送邮件、不落盘。
+
+    连不通时自动在同一主机上诊断常见端口/协议组合，区分"网络不通"与
+    "端口协议不匹配"，并给出可直接套用的组合建议。
+    """
     try:
         account = mail_accounts.resolve(body.account.model_dump())
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
     started = time.perf_counter()
     ok, message = await asyncio.to_thread(mail_accounts.test_connection, account)
+    diagnosis = None
+    advice = None
+    if not ok:
+        diagnosis = await asyncio.to_thread(mail_accounts.diagnose_account, account)
+        advice = diagnosis.get("advice")
+        summary = "，".join(
+            f"{mail_accounts.PROTOCOLS.get(item['protocol'], item['protocol'])}·{item['port']}"
+            f" {'可连接' if item['ok'] else '不通'}"
+            for item in diagnosis["results"]
+        )
+        message = f"{message}。诊断 {diagnosis['host']}：{summary}"
+        if advice:
+            message += f"。建议改用 {advice['label']}"
     latency_ms = int((time.perf_counter() - started) * 1000)
-    return {"ok": bool(ok), "message": message, "latency_ms": latency_ms}
+    return {"ok": bool(ok), "message": message, "latency_ms": latency_ms,
+            "diagnosis": diagnosis, "advice": advice}
+
+
+# ------------------------------------------------------------------ OAuth2 授权（设备码流程）
+
+def _oauth_account(account_id: str) -> dict:
+    account = mail_accounts.find(account_id)
+    if not account:
+        raise HTTPException(404, "发件账号不存在，请先保存账号。")
+    if account.get("auth") != "oauth":
+        raise HTTPException(400, "该账号未选择 OAuth2 认证方式。")
+    return account
+
+
+@router.post("/mail/accounts/{account_id}/oauth/start")
+def oauth_start(account_id: str) -> dict:
+    """向微软申请设备码：返回验证码与授权地址，供设置界面展示给用户。"""
+    account = _oauth_account(account_id)
+    try:
+        return mail_oauth.start_device_flow(account)
+    except mail_oauth.OAuthError as error:
+        raise HTTPException(502, str(error)) from None
+
+
+@router.post("/mail/accounts/{account_id}/oauth/poll")
+def oauth_poll(account_id: str) -> dict:
+    """轮询一次授权结果；成功后保存 refresh_token，账号状态变为已授权。"""
+    _oauth_account(account_id)
+    return mail_oauth.poll_device_flow(account_id)
+
+
+@router.delete("/mail/accounts/{account_id}/oauth")
+def oauth_revoke(account_id: str) -> dict:
+    """清除本地保存的 OAuth2 令牌（取消授权）。"""
+    if not mail_accounts.find(account_id):
+        raise HTTPException(404, "发件账号不存在。")
+    mail_oauth.clear_token(account_id)
+    return {"ok": True}
 
 
 # ------------------------------------------------------------------ 发送
