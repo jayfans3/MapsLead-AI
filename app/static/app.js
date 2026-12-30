@@ -9,6 +9,12 @@
 (function () {
   'use strict';
 
+  // ====================================================================== 翻译
+  /** 取当前语言的界面文案；vars 用于替换 {name} 占位。 */
+  const tr = (key, vars) => (window.I18N ? window.I18N.t(key, vars) : key);
+  /** 语言名固定映射（不随界面语言变化）。 */
+  const LANG_NAMES = { 'zh-CN': '中文', 'en-US': 'English' };
+
   // ====================================================================== 常量
   const API = {
     health: '/api/health',
@@ -47,32 +53,38 @@
   const LS_SELECTED_KEY = 'mapslead.selectedTask';
 
   const STATUS_META = {
-    queued: { label: '排队中', cls: 'status-queued', fill: '' },
-    running: { label: '运行中', cls: 'status-running', fill: 'fill-running' },
-    completed: { label: '已完成', cls: 'status-completed', fill: 'fill-completed' },
-    failed: { label: '失败', cls: 'status-failed', fill: 'fill-failed' },
-    cancelled: { label: '已取消', cls: 'status-cancelled', fill: 'fill-cancelled' },
+    queued: { labelKey: 'app.task.status.queued', cls: 'status-queued', fill: '' },
+    running: { labelKey: 'app.task.status.running', cls: 'status-running', fill: 'fill-running' },
+    completed: { labelKey: 'app.task.status.completed', cls: 'status-completed', fill: 'fill-completed' },
+    failed: { labelKey: 'app.task.status.failed', cls: 'status-failed', fill: 'fill-failed' },
+    cancelled: { labelKey: 'app.task.status.cancelled', cls: 'status-cancelled', fill: 'fill-cancelled' },
   };
   const MODE_META = {
-    demo: { label: '离线演示', cls: 'mode-demo' },
-    live: { label: '真实抓取', cls: 'mode-live' },
+    demo: { labelKey: 'app.task.mode.demo', cls: 'mode-demo' },
+    live: { labelKey: 'app.task.mode.live', cls: 'mode-live' },
   };
   const ACTIVE_STATUSES = new Set(['queued', 'running']);
   const EXPORT_FORMATS = { csv: 'csv', xlsx: 'xlsx', json: 'json' };
 
   const SETTINGS_PRESETS = [
-    { id: 'intranet', label: '内网 · deepseek-v4.1-flash（免密）', base_url: 'http://10.210.33.99:8000/v1', model: 'deepseek-v4.1-flash' },
-    { id: 'astra', label: 'OpenAI · GPT-6.3 Astra', base_url: 'https://api.openai.com/v1', model: 'gpt-6.3-astra' },
-    { id: 'deepseek', label: 'DeepSeek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-    { id: 'openai', label: 'OpenAI', base_url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-    { id: 'qwen', label: '通义千问', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-    { id: 'custom', label: '自定义', base_url: '', model: '' },
+    { id: 'intranet', labelKey: 'app.settings.presetOption.intranet', base_url: 'http://10.210.33.99:8000/v1', model: 'deepseek-v4.1-flash' },
+    { id: 'astra', labelKey: 'app.settings.presetOption.astra', base_url: 'https://api.openai.com/v1', model: 'gpt-6.3-astra' },
+    { id: 'deepseek', labelKey: 'app.settings.presetOption.deepseek', base_url: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    { id: 'openai', labelKey: 'app.settings.presetOption.openai', base_url: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    { id: 'qwen', labelKey: 'app.settings.presetOption.qwen', base_url: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+    { id: 'custom', labelKey: 'app.settings.presetOption.custom', base_url: '', model: '' },
   ];
 
+  /** 服务商预设的显示文案（按当前语言实时求值）。 */
+  function presetLabel(preset) {
+    return preset && preset.labelKey ? tr(preset.labelKey) : '';
+  }
+
   const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-  const DAY_ZH = {
-    Monday: '周一', Tuesday: '周二', Wednesday: '周三', Thursday: '周四',
-    Friday: '周五', Saturday: '周六', Sunday: '周日',
+  const DAY_KEYS = {
+    Monday: 'app.day.monday', Tuesday: 'app.day.tuesday', Wednesday: 'app.day.wednesday',
+    Thursday: 'app.day.thursday', Friday: 'app.day.friday', Saturday: 'app.day.saturday',
+    Sunday: 'app.day.sunday',
   };
   const SOCIAL_FIELDS = [
     ['facebook', 'Facebook'],
@@ -290,17 +302,17 @@
       if (Array.isArray(d) && d.length) {
         const parts = d.map(function (item) {
           if (typeof item === 'string') return item;
-          if (!item || typeof item !== 'object') return '参数无效';
+          if (!item || typeof item !== 'object') return tr('app.error.invalidParams');
           const loc = Array.isArray(item.loc) ? item.loc.filter(function (x) { return x !== 'body'; }).join('.') : '';
-          return (loc ? loc + '：' : '') + asString(item.msg || '参数无效');
+          return (loc ? loc + '：' : '') + asString(item.msg || tr('app.error.invalidParams'));
         });
         if (parts.length) return parts.join('；');
       }
       if (typeof data.message === 'string' && data.message.trim()) return data.message.trim();
       if (typeof data.error === 'string' && data.error.trim()) return data.error.trim();
     }
-    if (status === 0) return '无法连接后端服务，请确认服务已启动';
-    return '请求失败（HTTP ' + status + '）';
+    if (status === 0) return tr('app.error.backendUnreachable');
+    return tr('app.error.requestFailed', { status: status });
   }
 
   async function apiFetch(path, options) {
@@ -318,7 +330,7 @@
     try {
       resp = await fetch(path, init);
     } catch (e) {
-      throw ApiError('无法连接后端服务，请确认服务已启动', 0, null);
+      throw ApiError(tr('app.error.backendUnreachable'), 0, null);
     }
     const ct = (resp.headers.get('content-type') || '').toLowerCase();
     let data = null;
@@ -373,6 +385,7 @@
     creating: false,
     exporting: null,
     settingsLoaded: false,
+    uiLanguage: '',
     settingsTesting: false,
     settingsSaving: false,
     mailAccounts: [],
@@ -416,6 +429,7 @@
       'maOAuthStatus', 'maOAuthAuthorize', 'maOAuthRevoke', 'maOAuthFlow', 'maOAuthLink',
       'maOAuthCode', 'maOAuthCopy', 'maOAuthFlowStatus', 'maOAuthCancel',
       'toastContainer',
+      'langSelect', 'settingsLangSelect', 'taskLangSelect',
     ];
     ids.forEach(function (id) { dom[id] = $(id); });
     dom.exportButtons = Array.prototype.slice.call(document.querySelectorAll('[data-export]'));
@@ -462,32 +476,32 @@
 
   function renderTaskRoute() {
     const value = dom.proxy.value.trim();
-    dom.taskRoute.textContent = !value ? '任务表单：未指定代理（可能走系统代理）'
-      : value === FIXED_PROXY ? '任务表单：已填入上述代理' : '任务表单：其他代理（未检测）';
+    dom.taskRoute.textContent = !value ? tr('app.proxy.form.noProxy')
+      : value === FIXED_PROXY ? tr('app.proxy.form.sameProxy') : tr('app.proxy.form.otherProxy');
     dom.fillProxyBtn.hidden = !needsProxy() || !!value;
   }
 
   function renderRoutes() {
     const direct = state.health?.google_reachable;
     const proxy = state.health?.google_proxy_reachable;
-    const result = ok => ok === true ? '通过' : ok === false ? '未通过' : '未知';
-    dom.directRoute.textContent = '直连：' + result(direct);
+    const result = ok => ok === true ? tr('app.route.pass') : ok === false ? tr('app.route.fail') : tr('app.route.unknown');
+    dom.directRoute.textContent = tr('app.route.direct', { result: result(direct) });
     dom.proxyRoute.textContent = result(proxy);
-    let conclusion = '连通性未知';
+    let conclusion = tr('app.route.conclusion.unknown');
     let kind = 'neutral';
     if (direct === true) {
-      conclusion = '可直连';
+      conclusion = tr('app.route.conclusion.direct');
       kind = 'ok';
     } else if (needsProxy()) {
-      conclusion = '需代理';
+      conclusion = tr('app.route.conclusion.proxyNeeded');
       kind = 'warn';
     } else if (direct === false && proxy === false) {
-      conclusion = '两线路均未通过';
+      conclusion = tr('app.route.conclusion.bothFail');
       kind = 'err';
     } else if (proxy === true) {
-      conclusion = '代理可用，直连未知';
+      conclusion = tr('app.route.conclusion.proxyOnly');
     }
-    setPill(dom.googleStatus, dom.googleStatusText, kind, 'Google Maps：' + conclusion);
+    setPill(dom.googleStatus, dom.googleStatusText, kind, tr('app.route.googleMaps', { conclusion: conclusion }));
     renderTaskRoute();
   }
 
@@ -495,14 +509,15 @@
     const hdata = state.health;
     renderRoutes();
     if (!hdata) {
-      setPill(dom.llmStatus, dom.llmStatusText, 'err', 'AI 引擎：未知', '无法获取 /api/health');
+      setPill(dom.llmStatus, dom.llmStatusText, 'err', tr('app.health.aiUnknown'), tr('app.health.fetchFailed'));
       return;
     }
     const label = asString(hdata.llm_engine_label) ||
-      (hdata.llm_configured ? ('AI 大模型 · ' + asString(hdata.llm_model || '')) : '本地规则');
+      (hdata.llm_configured ? tr('app.health.aiModel', { model: asString(hdata.llm_model || '') }) : tr('app.health.localRules'));
     const configured = !!hdata.llm_configured;
-    setPill(dom.llmStatus, dom.llmStatusText, configured ? 'ok' : 'info', 'AI 引擎：' + label,
-      '模型：' + asString(hdata.llm_model || '—') + (configured ? '' : '（未配置 API Key，使用本地规则分析）'));
+    setPill(dom.llmStatus, dom.llmStatusText, configured ? 'ok' : 'info', tr('app.health.aiEngine', { label: label }),
+      configured ? tr('app.health.modelTitle', { model: asString(hdata.llm_model || '—') })
+        : tr('app.health.modelTitleNoKey', { model: asString(hdata.llm_model || '—') }));
   }
 
   function markBackendOffline() {
@@ -519,17 +534,21 @@
     } catch (err) {
       state.health = null;
       renderHealth();
-      if (!silent) toast('连接探测失败，仍可尝试抓取', 'warning');
+      if (!silent) toast(tr('app.health.probeFailed'), 'warning');
     }
   }
 
   // ====================================================================== 任务列表
   function statusInfo(status) {
-    return STATUS_META[status] || { label: asString(status) || '未知', cls: 'status-queued', fill: '' };
+    const meta = STATUS_META[status];
+    if (meta) return { label: tr(meta.labelKey), cls: meta.cls, fill: meta.fill };
+    return { label: asString(status) || tr('app.common.unknown'), cls: 'status-queued', fill: '' };
   }
 
   function modeInfo(mode) {
-    return MODE_META[mode] || { label: asString(mode) || '未知', cls: 'mode-live' };
+    const meta = MODE_META[mode];
+    if (meta) return { label: tr(meta.labelKey), cls: meta.cls };
+    return { label: asString(mode) || tr('app.common.unknown'), cls: 'mode-live' };
   }
 
   function setBadge(el, meta) {
@@ -548,7 +567,7 @@
     refs.percent = h('span', { class: 'task-percent' });
     refs.fill = h('div', { class: 'progress-fill' });
     refs.progress = h('div', {
-      class: 'progress', attrs: { role: 'progressbar', 'aria-label': '任务进度', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
+      class: 'progress', attrs: { role: 'progressbar', 'aria-label': tr('app.task.progressAria'), 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' },
     }, refs.fill);
     refs.message = h('p', { class: 'task-message' });
     refs.doneQueries = h('b', { class: 'stat-done' });
@@ -558,10 +577,10 @@
     refs.error = h('p', { class: 'task-error', hidden: true });
     refs.time = h('time', { class: 'task-time' });
     refs.cancelBtn = h('button', {
-      type: 'button', class: 'btn btn-sm btn-ghost-danger', dataset: { action: 'cancel' }, text: '取消', hidden: true,
+      type: 'button', class: 'btn btn-sm btn-ghost-danger', dataset: { action: 'cancel' }, text: tr('app.task.action.cancel'), hidden: true,
     });
     refs.deleteBtn = h('button', {
-      type: 'button', class: 'btn btn-sm btn-ghost', dataset: { action: 'delete' }, text: '删除',
+      type: 'button', class: 'btn btn-sm btn-ghost', dataset: { action: 'delete' }, text: tr('app.task.action.delete'),
     });
 
     const el = h('article', { class: 'task-item', dataset: { taskId: task.id }, tabindex: '0', attrs: { role: 'button', 'aria-pressed': 'false' } },
@@ -572,9 +591,9 @@
       h('div', { class: 'task-progress-row' }, refs.progress, refs.percent),
       refs.message,
       h('div', { class: 'task-stats' },
-        h('span', { class: 'task-stat' }, '关键词 ', refs.doneQueries, '/', refs.totalQueries),
-        h('span', { class: 'task-stat' }, '企业 ', refs.places),
-        h('span', { class: 'task-stat' }, '有邮箱 ', refs.emails)
+        h('span', { class: 'task-stat' }, tr('app.task.stat.keywords'), refs.doneQueries, '/', refs.totalQueries),
+        h('span', { class: 'task-stat' }, tr('app.task.stat.places'), refs.places),
+        h('span', { class: 'task-stat' }, tr('app.task.stat.emails'), refs.emails)
       ),
       refs.error,
       h('div', { class: 'task-footer' },
@@ -615,7 +634,7 @@
     const pct = clampPercent(task.progress);
     const pctText = Math.round(pct) + '%';
 
-    refs.title.textContent = asString(task.title) || '未命名任务';
+    refs.title.textContent = asString(task.title) || tr('app.task.untitled');
     refs.title.setAttribute('title', asString(task.title));
     refs.id.textContent = '#' + asString(task.id);
     setBadge(refs.modeBadge, mode);
@@ -627,7 +646,7 @@
     refs.progress.setAttribute('aria-valuetext', pctText + ' ' + st.label);
     refs.percent.textContent = pctText;
 
-    const msg = asString(task.message) || (active ? '等待中…' : st.label);
+    const msg = asString(task.message) || (active ? tr('app.task.waiting') : st.label);
     refs.message.textContent = msg;
     refs.message.setAttribute('title', msg);
 
@@ -639,7 +658,7 @@
     const errText = asString(task.error).trim();
     if (task.status === 'failed' && errText) {
       refs.error.hidden = false;
-      refs.error.textContent = '失败原因：' + errText;
+      refs.error.textContent = tr('app.task.failReason') + errText;
     } else {
       refs.error.hidden = true;
       refs.error.textContent = '';
@@ -647,11 +666,11 @@
 
     refs.time.textContent = fmtDateTime(task.created_at);
     if (task.created_at) refs.time.setAttribute('datetime', asString(task.created_at));
-    refs.time.setAttribute('title', '创建时间（本地时间）');
+    refs.time.setAttribute('title', tr('app.task.createdTitle'));
 
     refs.cancelBtn.hidden = !active;
     refs.cancelBtn.disabled = false;
-    refs.deleteBtn.title = active ? '任务运行中，需先取消才能删除' : '删除任务及其结果和日志';
+    refs.deleteBtn.title = active ? tr('app.task.deleteBlocked') : tr('app.task.deleteTitle');
 
     node.el.dataset.status = asString(task.status);
     node.el.dataset.mode = asString(task.mode);
@@ -729,17 +748,17 @@
   async function handleCancel(task, btn) {
     if (!task || !ACTIVE_STATUSES.has(task.status)) return;
     if (task.status === 'running') {
-      const ok = window.confirm('确定取消任务「' + asString(task.title) + '」？已采集的结果会保留。');
+      const ok = window.confirm(tr('app.task.confirmCancel', { title: asString(task.title) }));
       if (!ok) return;
     }
     if (btn) btn.disabled = true;
     try {
       const updated = await apiFetch(API.tasks + '/' + encodeURIComponent(task.id) + '/cancel', { method: 'POST' });
-      toast('已发送取消请求', 'info');
+      toast(tr('app.task.cancelRequested'), 'info');
       if (updated && updated.id) upsertTask(updated);
       ensurePolling(300);
     } catch (err) {
-      toast(err.message || '取消任务失败', 'error');
+      toast(err.message || tr('app.task.cancelFailed'), 'error');
       if (btn) btn.disabled = false;
       if (err && err.status) refreshTasks({ silent: true });
     }
@@ -748,14 +767,14 @@
   async function handleDelete(task) {
     if (!task) return;
     if (ACTIVE_STATUSES.has(task.status)) {
-      toast('任务正在运行，请先取消后再删除', 'warning');
+      toast(tr('app.task.runningCannotDelete'), 'warning');
       return;
     }
-    const ok = window.confirm('确定删除任务「' + asString(task.title) + '」及其全部结果和日志？此操作不可恢复。');
+    const ok = window.confirm(tr('app.task.confirmDelete', { title: asString(task.title) }));
     if (!ok) return;
     try {
       await apiFetch(API.tasks + '/' + encodeURIComponent(task.id), { method: 'DELETE' });
-      toast('任务已删除', 'success');
+      toast(tr('app.task.deleted'), 'success');
       state.listVersion++;
       const wasSelected = state.selectedId === task.id;
       state.tasks = state.tasks.filter(function (t) { return t && t.id !== task.id; });
@@ -763,12 +782,12 @@
       if (wasSelected) await selectDefaultTask();
       if (hasActiveTasks()) ensurePolling(200);
     } catch (err) {
-      if (err.status === 409) toast('任务正在运行，请先取消后再删除', 'warning');
+      if (err.status === 409) toast(tr('app.task.runningCannotDelete'), 'warning');
       else if (err.status === 404) {
-        toast('任务已不存在，正在刷新列表', 'info');
+        toast(tr('app.task.goneRefreshing'), 'info');
         refreshTasks({ silent: true });
       } else {
-        toast(err.message || '删除任务失败', 'error');
+        toast(err.message || tr('app.task.deleteFailed'), 'error');
       }
     }
   }
@@ -781,7 +800,7 @@
     state.logsNearBottom = true;
     clearNode(dom.logList);
     dom.logsEmpty.hidden = false;
-    dom.logsCount.textContent = '0 条';
+    dom.logsCount.textContent = tr('app.logs.entries', { n: 0 });
   }
 
   function resetDetailState() {
@@ -810,6 +829,24 @@
     dom.tableWrap.scrollLeft = 0;
   }
 
+  /** 任务详情：展示该任务的内容语言（后端 params.lang）。 */
+  function renderDetailLangBadge(task) {
+    const host = dom.detailCreated && dom.detailCreated.parentNode;
+    if (!host) return;
+    if (!dom.detailLangBadge) {
+      dom.detailLangBadge = h('span', { class: 'badge lang-badge' });
+      host.appendChild(dom.detailLangBadge);
+    }
+    const lang = asString(task && task.params && task.params.lang).trim();
+    if (!lang) {
+      dom.detailLangBadge.hidden = true;
+      dom.detailLangBadge.textContent = '';
+      return;
+    }
+    dom.detailLangBadge.hidden = false;
+    dom.detailLangBadge.textContent = tr('app.task.contentLang', { lang: LANG_NAMES[lang] || lang });
+  }
+
   function updateDetailHeader(task) {
     if (!task) return;
     const st = statusInfo(task.status);
@@ -818,13 +855,14 @@
     const pctText = Math.round(pct) + '%';
     const active = ACTIVE_STATUSES.has(task.status);
 
-    dom.detailTitle.textContent = asString(task.title) || '未命名任务';
+    dom.detailTitle.textContent = asString(task.title) || tr('app.task.untitled');
     setBadge(dom.detailModeBadge, mode);
     setBadge(dom.detailStatusBadge, st);
     dom.detailId.textContent = '#' + asString(task.id);
-    dom.detailCreated.textContent = '创建于 ' + fmtDateTime(task.created_at);
+    dom.detailCreated.textContent = tr('app.detail.created', { time: fmtDateTime(task.created_at) });
     if (task.created_at) dom.detailCreated.setAttribute('datetime', asString(task.created_at));
     else dom.detailCreated.removeAttribute('datetime');
+    renderDetailLangBadge(task);
 
     dom.detailProgressFill.style.width = pct + '%';
     dom.detailProgressFill.className = 'progress-fill' + (st.fill ? ' ' + st.fill : '');
@@ -837,7 +875,7 @@
     if (errText && (task.status === 'failed' || task.status === 'cancelled')) {
       dom.detailError.hidden = false;
       dom.detailErrorText.textContent = errText;
-      dom.detailError.querySelector('strong').textContent = task.status === 'cancelled' ? '取消说明：' : '失败原因：';
+      dom.detailError.querySelector('strong').textContent = task.status === 'cancelled' ? tr('app.detail.cancelReason') : tr('app.detail.failReason');
     } else {
       dom.detailError.hidden = true;
       dom.detailErrorText.textContent = '';
@@ -846,18 +884,18 @@
     const resultsCount = toFiniteNumber(task.results_count) || 0;
     const emailCount = toFiniteNumber(task.email_count) || 0;
     dom.statResults.textContent = fmtInt(resultsCount);
-    dom.statResultsSub.textContent = '共发现 ' + fmtInt(task.places_found) + ' 家';
+    dom.statResultsSub.textContent = tr('app.detail.foundTotal', { n: fmtInt(task.places_found) });
     dom.statEmails.textContent = fmtInt(emailCount);
-    dom.statEmailsSub.textContent = resultsCount > 0 ? ('占线索 ' + Math.round((emailCount / resultsCount) * 100) + '%') : '暂无邮箱';
+    dom.statEmailsSub.textContent = resultsCount > 0 ? tr('app.detail.emailRatio', { n: Math.round((emailCount / resultsCount) * 100) }) : tr('app.detail.noEmails');
     dom.statEnriched.textContent = fmtInt(task.enriched_count);
     dom.statAnalyzed.textContent = fmtInt(task.ai_done_count);
     dom.statQueries.textContent = fmtInt(task.done_queries) + '/' + fmtInt(task.total_queries);
     if (active) {
-      dom.statQueriesSub.textContent = task.started_at ? ('开始于 ' + fmtTime(task.started_at)) : '等待开始';
+      dom.statQueriesSub.textContent = task.started_at ? tr('app.detail.startedAt', { time: fmtTime(task.started_at) }) : tr('app.detail.waitingStart');
     } else if (task.finished_at) {
-      dom.statQueriesSub.textContent = '结束于 ' + fmtTime(task.finished_at);
+      dom.statQueriesSub.textContent = tr('app.detail.endedAt', { time: fmtTime(task.finished_at) });
     } else {
-      dom.statQueriesSub.textContent = '已停止';
+      dom.statQueriesSub.textContent = tr('app.detail.stopped');
     }
 
     updateExportButtons();
@@ -872,8 +910,8 @@
       const busy = state.exporting === fmt;
       btn.disabled = !can || !!state.exporting;
       btn.setAttribute('aria-busy', busy ? 'true' : 'false');
-      const base = fmt === 'xlsx' ? '导出 Excel' : ('导出 ' + fmt.toUpperCase());
-      btn.textContent = busy ? '导出中…' : base;
+      const base = fmt === 'xlsx' ? tr('app.export.excel') : tr('app.export.format', { fmt: fmt.toUpperCase() });
+      btn.textContent = busy ? tr('app.export.inProgress') : base;
     });
   }
 
@@ -898,7 +936,7 @@
     if (state.selectedTask) {
       updateDetailHeader(state.selectedTask);
     } else {
-      dom.detailTitle.textContent = '加载中…';
+      dom.detailTitle.textContent = tr('app.detail.loading');
       dom.detailModeBadge.textContent = '…';
       dom.detailModeBadge.className = 'badge mode-badge mode-live';
       dom.detailStatusBadge.textContent = '…';
@@ -916,7 +954,7 @@
     try {
       const task = opts.task || await apiFetch(API.tasks + '/' + encodeURIComponent(id));
       if (state.selectedId !== id) return;
-      if (!task || !task.id) throw ApiError('任务数据为空', 0, null);
+      if (!task || !task.id) throw ApiError(tr('app.error.emptyTask'), 0, null);
       state.selectedTask = task;
       const idx = state.tasks.findIndex(function (t) { return t && t.id === task.id; });
       if (idx >= 0) {
@@ -934,11 +972,11 @@
     } catch (err) {
       if (state.selectedId !== id) return;
       if (err.status === 404) {
-        toast('任务不存在或已被删除', 'warning');
+        toast(tr('app.error.taskNotFound'), 'warning');
         clearSelection();
         refreshTasks({ silent: true });
       } else {
-        toast(err.message || '加载任务详情失败', 'error');
+        toast(err.message || tr('app.error.loadTaskFailed'), 'error');
       }
     }
   }
@@ -1003,7 +1041,7 @@
       updateResultsEmpty();
     } catch (err) {
       if (seq !== state.resultsReqSeq) return;
-      if (!opts.silentErrors) toast(err.message || '加载结果失败', 'error');
+      if (!opts.silentErrors) toast(err.message || tr('app.error.loadResultsFailed'), 'error');
     } finally {
       if (seq === state.resultsReqSeq && opts.showLoading !== false) setResultsLoading(false);
     }
@@ -1013,9 +1051,9 @@
     const totalText = fmtInt(state.total);
     if (state.q) {
       const shownQ = state.q.length > 24 ? state.q.slice(0, 24) + '…' : state.q;
-      dom.resultsTotal.textContent = '找到 ' + totalText + ' 条 · 搜索“' + shownQ + '”';
+      dom.resultsTotal.textContent = tr('app.results.foundWithQuery', { n: totalText, q: shownQ });
     } else {
-      dom.resultsTotal.textContent = '共 ' + totalText + ' 条';
+      dom.resultsTotal.textContent = tr('app.results.totalCount', { n: totalText });
     }
   }
 
@@ -1030,7 +1068,7 @@
   }
 
   function buildResultRow(r, idx) {
-    const name = asString(r.name).trim() || '（未命名企业）';
+    const name = asString(r.name).trim() || tr('app.result.untitled');
     const category = asString(r.category).trim();
     const address = asString(r.address).trim();
     const subText = [category, address].filter(Boolean).join(' · ');
@@ -1061,7 +1099,7 @@
       const parts = [h('span', { text: first })];
       if (emails.length > 1) {
         parts.push(h('span', {
-          class: 'more-chip', text: '+' + (emails.length - 1) + ' 个邮箱', title: emails.join('\n'),
+          class: 'more-chip', text: tr('app.result.moreEmails', { n: emails.length - 1 }), title: emails.join('\n'),
         }));
       }
       emailCell = h('td', {}, h('div', { class: 'cell-email' }, parts));
@@ -1093,7 +1131,7 @@
           : null);
     } else if (reviews !== null) {
       ratingCell = h('td', { class: 'rating-cell' },
-        h('span', { class: 'rating-count', text: Math.round(reviews).toLocaleString('zh-CN') + ' 条评论' }));
+        h('span', { class: 'rating-count', text: tr('app.result.reviewsCount', { n: Math.round(reviews).toLocaleString('zh-CN') }) }));
     } else {
       ratingCell = h('td', {}, h('span', { class: 'cell-muted', text: '—' }));
     }
@@ -1103,7 +1141,7 @@
     const summaryBits = [];
     if (positioning) summaryBits.push(positioning);
     if (opps.length) {
-      summaryBits.push('AI 机会（' + opps.length + '）：' + opps[0] + (opps.length > 1 ? ' 等' : ''));
+      summaryBits.push(tr('app.result.aiOpps', { n: opps.length, first: opps[0] }) + (opps.length > 1 ? tr('app.result.aiOppsMore') : ''));
     }
     const summaryText = summaryBits.join(' · ');
     const summaryTitle = [positioning]
@@ -1114,8 +1152,8 @@
 
     const actionCell = h('td', { class: 'col-actions' },
       h('button', {
-        type: 'button', class: 'btn btn-sm btn-outline', text: '详情',
-        dataset: { detailIndex: String(idx) }, attrs: { 'aria-label': '查看 ' + name + ' 的详细信息' },
+        type: 'button', class: 'btn btn-sm btn-outline', text: tr('app.result.detailButton'),
+        dataset: { detailIndex: String(idx) }, attrs: { 'aria-label': tr('app.result.detailAria', { name: name }) },
       }));
 
     return h('tr', {}, companyCell, industryCell, phoneCell, emailCell, siteCell, ratingCell, summaryCell, actionCell);
@@ -1159,8 +1197,8 @@
     const totalPages = Math.max(1, Math.ceil(total / state.pageSize));
     const buttons = h('div', { class: 'page-buttons' });
     buttons.appendChild(h('button', {
-      type: 'button', class: 'page-btn', text: '上一页', disabled: state.page <= 1,
-      attrs: { 'aria-label': '上一页' }, on: { click: function () { goToPage(state.page - 1); } },
+      type: 'button', class: 'page-btn', text: tr('app.pagination.prev'), disabled: state.page <= 1,
+      attrs: { 'aria-label': tr('app.pagination.prev') }, on: { click: function () { goToPage(state.page - 1); } },
     }));
     buildPageList(state.page, totalPages).forEach(function (item) {
       if (item === '…') {
@@ -1172,18 +1210,18 @@
         type: 'button',
         class: 'page-btn' + (isCurrent ? ' is-current' : ''),
         text: String(item),
-        attrs: { 'aria-label': '第 ' + item + ' 页', 'aria-current': isCurrent ? 'page' : null },
+        attrs: { 'aria-label': tr('app.pagination.pageAria', { n: item }), 'aria-current': isCurrent ? 'page' : null },
         on: { click: function () { if (!isCurrent) goToPage(item); } },
       }));
     });
     buttons.appendChild(h('button', {
-      type: 'button', class: 'page-btn', text: '下一页', disabled: state.page >= totalPages,
-      attrs: { 'aria-label': '下一页' }, on: { click: function () { goToPage(state.page + 1); } },
+      type: 'button', class: 'page-btn', text: tr('app.pagination.next'), disabled: state.page >= totalPages,
+      attrs: { 'aria-label': tr('app.pagination.next') }, on: { click: function () { goToPage(state.page + 1); } },
     }));
     nav.appendChild(buttons);
     nav.appendChild(h('span', {
       class: 'page-info',
-      text: '第 ' + state.page + ' / ' + totalPages + ' 页 · 共 ' + fmtInt(total) + ' 条',
+      text: tr('app.pagination.info', { page: state.page, pages: totalPages, n: fmtInt(total) }),
     }));
   }
 
@@ -1198,33 +1236,33 @@
     dom.resultsEmpty.hidden = false;
     dom.clearSearchBtn.hidden = true;
 
-    let title = '正在加载结果…';
+    let title = tr('app.results.emptyLoading');
     let desc = '';
     const rc = task ? (toFiniteNumber(task.results_count) || 0) : 0;
 
     if (state.q) {
-      title = '没有找到匹配的结果';
-      desc = '没有与“' + state.q + '”匹配的线索，试试更换关键词或清空搜索。';
+      title = tr('app.results.emptyNoMatchTitle');
+      desc = tr('app.results.emptyNoMatchDesc', { q: state.q });
       dom.clearSearchBtn.hidden = false;
     } else if (!task) {
-      title = '正在加载结果…';
+      title = tr('app.results.emptyLoading');
     } else if (ACTIVE_STATUSES.has(task.status)) {
-      title = task.status === 'queued' ? '任务排队中，暂未开始' : '任务进行中，暂未产生结果';
-      desc = asString(task.message).trim() || '采集到的企业会实时显示在这里。';
+      title = task.status === 'queued' ? tr('app.results.emptyQueued') : tr('app.results.emptyRunning');
+      desc = asString(task.message).trim() || tr('app.results.emptyRealtime');
     } else if (rc > 0 && state.resultsSyncedTaskId !== task.id) {
-      title = '正在加载结果…';
+      title = tr('app.results.emptyLoading');
     } else if (task.status === 'failed') {
-      title = '任务失败，未获得结果';
-      desc = asString(task.error).trim() || asString(task.message).trim() || '请检查网络、代理或稍后重试。';
+      title = tr('app.results.emptyFailedTitle');
+      desc = asString(task.error).trim() || asString(task.message).trim() || tr('app.results.emptyFailedDesc');
     } else if (rc > 0) {
-      title = '暂未加载到结果';
-      desc = '该任务有 ' + rc + ' 条线索，但当前列表为空，请重新选择任务或稍后刷新。';
+      title = tr('app.results.emptyNotLoadedTitle');
+      desc = tr('app.results.emptyNotLoadedDesc', { n: rc });
     } else if (task.status === 'cancelled') {
-      title = '任务已取消，没有结果';
-      desc = '任务在产生结果前被取消，可调整关键词后重新创建任务。';
+      title = tr('app.results.emptyCancelledTitle');
+      desc = tr('app.results.emptyCancelledDesc');
     } else {
-      title = '该任务没有采集到结果';
-      desc = '可能搜索词过于冷门，或 Google Maps 未返回匹配企业。可调整关键词或地区后重试。';
+      title = tr('app.results.emptyNoneTitle');
+      desc = tr('app.results.emptyNoneDesc');
     }
     dom.resultsEmptyTitle.textContent = title;
     dom.resultsEmptyDesc.textContent = desc;
@@ -1300,7 +1338,7 @@
     });
     clearNode(box);
     box.appendChild(frag);
-    dom.logsCount.textContent = logs.length + ' 条';
+    dom.logsCount.textContent = tr('app.logs.entries', { n: logs.length });
     dom.logsEmpty.hidden = logs.length > 0;
     if (!state.logsCollapsed) {
       if (nearBottom || state.logs.length <= 1) box.scrollTop = box.scrollHeight;
@@ -1366,7 +1404,7 @@
     try {
       const resp = await fetch(apiUrl(API.tasks + '/' + encodeURIComponent(task.id) + '/export?format=' + encodeURIComponent(format)));
       if (!resp.ok) {
-        let msg = '导出失败（HTTP ' + resp.status + '）';
+        let msg = tr('app.export.failedHttp', { status: resp.status });
         try {
           const ct = (resp.headers.get('content-type') || '').toLowerCase();
           if (ct.includes('json')) msg = formatApiError(await resp.json(), resp.status);
@@ -1376,10 +1414,10 @@
       const blob = await resp.blob();
       const filename = filenameFromDisposition(resp.headers.get('content-disposition')) || defaultExportName(task, format);
       triggerDownload(blob, filename);
-      toast('已开始下载 ' + filename, 'success');
+      toast(tr('app.export.downloadStarted', { file: filename }), 'success');
     } catch (err) {
       if (err && err.name === 'ApiError') toast(err.message, 'error');
-      else toast('导出失败，请检查网络后重试', 'error');
+      else toast(tr('app.export.failedNetwork'), 'error');
     } finally {
       state.exporting = null;
       updateExportButtons();
@@ -1447,7 +1485,7 @@
       DAY_ORDER.forEach(function (day) {
         if (Object.prototype.hasOwnProperty.call(hours, day)) {
           const v = asString(hours[day]).trim();
-          if (v) { entries.push([DAY_ZH[day] || day, v]); seen.add(day); }
+          if (v) { entries.push([DAY_KEYS[day] ? tr(DAY_KEYS[day]) : day, v]); seen.add(day); }
         }
       });
       Object.keys(hours).forEach(function (k) {
@@ -1456,7 +1494,7 @@
         if (v) entries.push([k, v]);
       });
     }
-    if (!entries.length) return h('div', { class: 'kv-value is-empty', text: '暂无营业时间信息' });
+    if (!entries.length) return h('div', { class: 'kv-value is-empty', text: tr('app.detail.noHours') });
     const dl = h('dl', { class: 'hours-list' });
     entries.forEach(function (pair) {
       dl.appendChild(h('dt', { text: pair[0] }));
@@ -1480,14 +1518,14 @@
         tmp.select();
         if (!document.execCommand('copy')) throw new Error();
       } catch {
-        toast('复制受限，请手动选择文字复制', 'warning');
+        toast(tr('app.copy.restricted'), 'warning');
         return;
       } finally {
         tmp.remove();
         previous?.focus({ preventScroll: true });
       }
     }
-    toast('已复制到剪贴板', 'success');
+    toast(tr('app.copy.done'), 'success');
   }
 
   function buildOutreach(rec, emails) {
@@ -1495,7 +1533,7 @@
     const field = key => typeof data?.[key] === 'string' ? data[key] : '';
     const root = h('section', { id: 'outreach', class: 'detail-section' });
     if (!['solution', 'pitch', 'subject', 'body'].some(key => field(key).trim())) {
-      root.append(h('p', { class: 'prose-block is-empty', text: '暂无 AI 方案、销售话术或英文邮件' }));
+      root.append(h('p', { class: 'prose-block is-empty', text: tr('app.mail.noOutreach') }));
       return root;
     }
 
@@ -1503,32 +1541,32 @@
       return h('button', { id, type: 'button', class: 'btn btn-outline btn-sm', text: label,
         on: { click: () => copyOutreach(getText()) } });
     }
-    for (const [key, title, label] of [['solution', 'AI 方案', '复制方案'], ['pitch', '销售话术', '复制话术']]) {
+    for (const [key, title, label] of [['solution', tr('app.mail.solutionTitle'), tr('app.mail.copySolution')], ['pitch', tr('app.mail.pitchTitle'), tr('app.mail.copyPitch')]]) {
       const text = field(key);
       root.append(h('div', { class: 'outreach-row' },
         h('h3', { text: title }),
         key === 'solution' && h('span', { id: 'outreachSource', text: field('source') }),
         text && copyButton('copy-' + key, label, () => text)),
-      h('div', { id: 'outreach-' + key, class: 'prose-block', text: text || '暂无内容' }));
+      h('div', { id: 'outreach-' + key, class: 'prose-block', text: text || tr('app.mail.noContent') }));
     }
 
     const key = rec.id == null ? null : JSON.stringify([rec.task_id, rec.id]);
     const draft = mailDrafts.get(key);
     const choices = [...new Set(emails.filter(mailtoHref))];
-    const picker = h('select', { id: 'mailPicker', 'aria-label': '选择企业邮箱', hidden: !choices.length },
+    const picker = h('select', { id: 'mailPicker', 'aria-label': tr('app.mail.pickerAria'), hidden: !choices.length },
       choices.map(email => h('option', { value: email, text: email })),
-      h('option', { value: '', text: '手动输入邮箱' }));
+      h('option', { value: '', text: tr('app.mail.manualEmail') }));
     const to = h('input', { id: 'mailTo', type: 'text', inputmode: 'email', autocomplete: 'off',
-      placeholder: choices.length ? '输入一个邮箱地址' : '未发现可用邮箱，请手动输入', 'aria-describedby': 'mailHint' });
+      placeholder: choices.length ? tr('app.mail.placeholderEmail') : tr('app.mail.placeholderNoEmail'), 'aria-describedby': 'mailHint' });
     const subject = h('input', { id: 'mailSubject', type: 'text', lang: 'en' });
     const body = h('textarea', { id: 'mailBody', rows: 10, lang: 'en' });
     to.value = draft?.to ?? choices[0] ?? '';
     subject.value = draft?.subject ?? field('subject').replace(/[\x00-\x1f\x7f\u2028\u2029]+/g, ' ');
     body.value = draft?.body ?? field('body');
     const hint = h('p', { id: 'mailHint', role: 'status' });
-    const open = h('button', { id: 'openMail', type: 'button', class: 'btn btn-primary', text: '进入邮件审核',
+    const open = h('button', { id: 'openMail', type: 'button', class: 'btn btn-primary', text: tr('app.mail.openReview'),
       'aria-describedby': 'mailHint mailNotice' });
-    const copy = copyButton('copy-mail', '复制邮件', () => `Subject: ${subject.value}\n\n${body.value}`);
+    const copy = copyButton('copy-mail', tr('app.mail.copyMail'), () => `Subject: ${subject.value}\n\n${body.value}`);
 
     function update() {
       picker.value = choices.includes(to.value) ? to.value : '';
@@ -1537,8 +1575,8 @@
       const plain = body.value.replace(/\r\n?|\n/g, '\r\n');
       const incomplete = !title.trim() || !plain.trim();
       const issues = [];
-      if (!address) issues.push('请输入一个有效的收件邮箱。');
-      if (incomplete) issues.push('请填写主题和正文。');
+      if (!address) issues.push(tr('app.mail.errRecipient'));
+      if (incomplete) issues.push(tr('app.mail.errSubjectBody'));
       hint.textContent = issues.join('');
       to.setAttribute('aria-invalid', String(Boolean(to.value && !address)));
       open.disabled = !key || !mailTask;
@@ -1555,18 +1593,18 @@
     });
     for (const input of [to, subject, body]) input.addEventListener('input', edited);
     open.addEventListener('click', () => {
-      if (rec.task_id !== state.selectedId) return toast('请重新选择原任务', 'warning');
+      if (rec.task_id !== state.selectedId) return toast(tr('app.mail.reselectTask'), 'warning');
       mailTask(rec.id, { recipient: to.value, subject: subject.value, body: body.value }, mailDrafts.has(key));
     });
     update();
-    root.append(h('h3', { text: '英文邮件 · 方案与邀约' }),
+    root.append(h('h3', { text: tr('app.mail.sectionTitle') }),
       h('div', { class: 'mail-editor' },
-        rec.is_demo && h('strong', { id: 'mailDemo', text: '演示数据：企业和邮箱均为虚构示例，请勿发送。' }),
-        h('label', { for: to.id, text: '收件人（仅一个，可手填）' }),
+        rec.is_demo && h('strong', { id: 'mailDemo', text: tr('app.mail.demoWarning') }),
+        h('label', { for: to.id, text: tr('app.mail.recipientLabel') }),
         h('div', { class: 'mail-address' }, picker, to),
-        h('label', { for: subject.id, text: '主题' }), subject,
-        h('label', { for: body.id, text: '正文' }), body,
-        h('p', { id: 'mailNotice', text: '进入审核后保存修改。已有稿件需手动载入详情修改，批准当前版本后才可打开邮箱。' }),
+        h('label', { for: subject.id, text: tr('app.mail.subjectLabel') }), subject,
+        h('label', { for: body.id, text: tr('app.mail.bodyLabel') }), body,
+        h('p', { id: 'mailNotice', text: tr('app.mail.notice') }),
         hint, h('div', { class: 'outreach-row' }, copy, open)));
     return root;
   }
@@ -1589,29 +1627,29 @@
     const lng = toFiniteNumber(rec.longitude);
     let coords = '—';
     if (lat !== null && lng !== null) coords = lat.toFixed(6) + ', ' + lng.toFixed(6);
-    else if (lat !== null) coords = '纬度 ' + lat.toFixed(6);
-    else if (lng !== null) coords = '经度 ' + lng.toFixed(6);
+    else if (lat !== null) coords = tr('app.detail.latitude', { v: lat.toFixed(6) });
+    else if (lng !== null) coords = tr('app.detail.longitude', { v: lng.toFixed(6) });
     const mapsHref = safeHttpUrl(rec.maps_url);
     const mapsNode = mapsHref
-      ? h('div', { class: 'kv-value' }, extLink(mapsHref, '在 Google Maps 中查看 ↗', asString(rec.maps_url)))
+      ? h('div', { class: 'kv-value' }, extLink(mapsHref, tr('app.detail.openInMaps'), asString(rec.maps_url)))
       : h('div', { class: 'kv-value is-empty', text: '—' });
 
     const infoGrid = h('div', { class: 'kv-grid' },
-      kvRow('行业', valueText(rec.industry)),
-      kvRow('Google Maps 类目', valueText(rec.category)),
-      kvRow('评分', valueText(rating !== null ? rating.toFixed(1) + ' / 5' : '')),
-      kvRow('评论数', valueText(reviews !== null ? Math.round(reviews).toLocaleString('zh-CN') + ' 条' : '')),
-      kvRow('价格区间', valueText(rec.price)),
-      kvRow('电话', phoneNode),
-      kvRow('来源搜索词', valueText(rec.source_query)),
-      kvRow('数据来源', valueText(rec.is_demo ? '演示数据（虚构示例）' : 'Google Maps')),
-      kvRow('分析方式', valueText(rec.analyzed_by)),
-      kvRow('抓取时间', valueText(rec.created_at ? fmtDateTime(rec.created_at) : '')),
-      kvRow('经纬度', valueText(coords === '—' ? '' : coords)),
+      kvRow(tr('app.detail.industry'), valueText(rec.industry)),
+      kvRow(tr('app.detail.category'), valueText(rec.category)),
+      kvRow(tr('app.detail.rating'), valueText(rating !== null ? rating.toFixed(1) + ' / 5' : '')),
+      kvRow(tr('app.detail.reviews'), valueText(reviews !== null ? tr('app.detail.reviewsCount', { n: Math.round(reviews).toLocaleString('zh-CN') }) : '')),
+      kvRow(tr('app.detail.price'), valueText(rec.price)),
+      kvRow(tr('app.detail.phone'), phoneNode),
+      kvRow(tr('app.detail.sourceQuery'), valueText(rec.source_query)),
+      kvRow(tr('app.detail.dataSource'), valueText(rec.is_demo ? tr('app.dataSource.demo') : 'Google Maps')),
+      kvRow(tr('app.detail.analysisMethod'), valueText(rec.analyzed_by)),
+      kvRow(tr('app.detail.crawledAt'), valueText(rec.created_at ? fmtDateTime(rec.created_at) : '')),
+      kvRow(tr('app.detail.coords'), valueText(coords === '—' ? '' : coords)),
       kvRow('Plus Code', valueText(rec.plus_code)),
-      kvRow('Google Maps 链接', mapsNode, true)
+      kvRow(tr('app.detail.mapsLink'), mapsNode, true)
     );
-    frag.appendChild(detailSection('基本信息', infoGrid));
+    frag.appendChild(detailSection(tr('app.detail.sectionBasic'), infoGrid));
 
     // ---- 联系方式
     const emails = asStringList(rec.emails);
@@ -1623,7 +1661,7 @@
       });
       emailsNode = h('div', { class: 'kv-value' }, list);
     } else {
-      emailsNode = h('div', { class: 'kv-value is-empty', text: '未发现邮箱' });
+      emailsNode = h('div', { class: 'kv-value is-empty', text: tr('app.detail.noEmailsFound') });
     }
 
     const siteRaw = asString(rec.website).trim();
@@ -1646,27 +1684,27 @@
     const socialGrid = h('div', { class: 'social-grid' }, socialRows);
 
     const contactGrid = h('div', { class: 'kv-grid' },
-      kvRow('全部邮箱', emailsNode, true),
-      kvRow('网址', siteNode, true)
+      kvRow(tr('app.detail.allEmails'), emailsNode, true),
+      kvRow(tr('app.detail.website'), siteNode, true)
     );
-    frag.appendChild(detailSection('联系方式', contactGrid, h('div', { class: 'kv-grid' }, kvRow('社交媒体', socialGrid, true))));
+    frag.appendChild(detailSection(tr('app.detail.sectionContact'), contactGrid, h('div', { class: 'kv-grid' }, kvRow(tr('app.detail.social'), socialGrid, true))));
 
     // ---- 地址与营业时间
-    frag.appendChild(detailSection('地址与营业时间',
+    frag.appendChild(detailSection(tr('app.detail.sectionHours'),
       h('div', { class: 'kv-grid' },
-        kvRow('地址', valueText(rec.address), true),
-        kvRow('营业时间', buildHoursNode(rec.hours), true)
+        kvRow(tr('app.detail.address'), valueText(rec.address), true),
+        kvRow(tr('app.detail.hours'), buildHoursNode(rec.hours), true)
       )
     ));
 
     // ---- 公司介绍 / 定位 / AI 机会
     const desc = asString(rec.description).trim();
-    frag.appendChild(detailSection('公司介绍',
-      h('div', { class: 'prose-block' + (desc ? '' : ' is-empty'), text: desc || '暂无公司介绍' })));
+    frag.appendChild(detailSection(tr('app.detail.sectionIntro'),
+      h('div', { class: 'prose-block' + (desc ? '' : ' is-empty'), text: desc || tr('app.detail.noIntro') })));
 
     const positioning = asString(rec.positioning).trim();
-    frag.appendChild(detailSection('公司定位',
-      h('div', { class: 'prose-block' + (positioning ? '' : ' is-empty'), text: positioning || '暂无公司定位' })));
+    frag.appendChild(detailSection(tr('app.detail.sectionPositioning'),
+      h('div', { class: 'prose-block' + (positioning ? '' : ' is-empty'), text: positioning || tr('app.detail.noPositioning') })));
 
     const opps = asStringList(rec.ai_opportunities);
     let oppsNode;
@@ -1675,9 +1713,9 @@
       opps.forEach(function (o) { ol.appendChild(h('li', { text: o })); });
       oppsNode = ol;
     } else {
-      oppsNode = h('div', { class: 'prose-block is-empty', text: '暂无 AI 分析建议（未配置大模型时由本地规则生成，可在设置中配置后重试）' });
+      oppsNode = h('div', { class: 'prose-block is-empty', text: tr('app.detail.noOpps') });
     }
-    frag.appendChild(detailSection('AI 可解决的问题', oppsNode));
+    frag.appendChild(detailSection(tr('app.detail.sectionOpps'), oppsNode));
     frag.appendChild(buildOutreach(rec, emails));
 
     return frag;
@@ -1685,17 +1723,17 @@
 
   function openDetailModal(r) {
     const rec = r && typeof r === 'object' ? r : {};
-    const name = asString(rec.name).trim() || '（未命名企业）';
+    const name = asString(rec.name).trim() || tr('app.result.untitled');
     dom.detailModalTitle.textContent = name;
     clearNode(dom.detailModalBadges);
     dom.detailModalBadges.appendChild(h('span', {
       class: 'badge ' + (rec.is_demo ? 'mode-demo' : 'mode-live'),
-      text: rec.is_demo ? '演示数据（虚构示例）' : 'Google Maps 数据',
+      text: rec.is_demo ? tr('app.dataSource.demo') : tr('app.dataSource.maps'),
     }));
     const ind = asString(rec.industry).trim();
-    if (ind) dom.detailModalBadges.appendChild(h('span', { text: '行业：' + ind }));
+    if (ind) dom.detailModalBadges.appendChild(h('span', { text: tr('app.detail.badgeIndustry', { v: ind }) }));
     const cat = asString(rec.category).trim();
-    if (cat) dom.detailModalBadges.appendChild(h('span', { text: '类目：' + cat }));
+    if (cat) dom.detailModalBadges.appendChild(h('span', { text: tr('app.detail.badgeCategory', { v: cat }) }));
     dom.detailModalBody.replaceChildren(buildDetailContent(rec));
     dom.detailModalBody.scrollTop = 0;
     openModal(dom.detailModal, dom.detailModalClose);
@@ -1714,15 +1752,15 @@
   }
 
   function settingsStatusText(s) {
-    if (!s) return '正在读取当前配置…';
-    const engine = asString(s.engine_label) || (s.configured ? ('AI 大模型 · ' + asString(s.model)) : '本地规则');
+    if (!s) return tr('app.settings.loadingConfig');
+    const engine = asString(s.engine_label) || (s.configured ? tr('app.settings.aiModel', { model: asString(s.model) }) : tr('app.settings.localRules'));
     if (s.configured && !s.api_key_masked) {
-      return '当前状态：内网免密 · 引擎：' + engine;
+      return tr('app.settings.statusKeyless', { engine: engine });
     }
     if (s.configured) {
-      return '当前状态：已配置 API Key（' + asString(s.api_key_masked) + '） · 引擎：' + engine;
+      return tr('app.settings.statusConfigured', { masked: asString(s.api_key_masked), engine: engine });
     }
-    return '当前状态：大模型未启用 · 引擎：' + engine;
+    return tr('app.settings.statusDisabled', { engine: engine });
   }
 
   function clearSettingsTest() {
@@ -1739,6 +1777,9 @@
     dom.apiKeyInput.value = '';
     dom.settingsStatus.textContent = settingsStatusText(settings);
     dom.settingsStatus.className = 'settings-status ' + (settings.configured ? 'is-ok' : 'is-muted');
+    if (dom.settingsLangSelect) {
+      dom.settingsLangSelect.value = asString(settings.ui_language) || state.uiLanguage || 'zh-CN';
+    }
   }
 
   function serviceUrl(value) {
@@ -1771,32 +1812,33 @@
       dom.apiKeyHint.textContent = '';
     } else if (keyless) {
       dom.apiKeyInput.value = '';
-      dom.apiKeyInput.placeholder = '内网免密';
+      dom.apiKeyInput.placeholder = tr('app.settings.keyPlaceholderKeyless');
       const exact = detectPreset(dom.baseUrlInput.value, dom.modelInput.value) === 'intranet';
-      dom.apiKeyHint.textContent = (exact ? '该内网服务不需要 API Key。' : '该内网主机不接受 API Key。请选择内网预设的地址和模型以启用免密分析。') +
-        '测试时不会发送密钥，保存会清除旧 Key。';
+      dom.apiKeyHint.textContent = (exact ? tr('app.settings.keyHintKeylessExact') : tr('app.settings.keyHintKeylessOther')) +
+        tr('app.settings.keyHintNoSend');
     } else if (masked && serviceUrl(dom.baseUrlInput.value) !== serviceUrl(state.settings.base_url)) {
-      dom.apiKeyInput.placeholder = '请填写新服务的 API Key';
-      dom.apiKeyHint.textContent = '服务地址已更改，不会沿用原服务的 Key。留空使用本地规则分析。';
+      dom.apiKeyInput.placeholder = tr('app.settings.keyPlaceholderNew');
+      dom.apiKeyHint.textContent = tr('app.settings.keyHintNew');
     } else if (masked) {
-      dom.apiKeyInput.placeholder = '已保存：' + masked + '（留空保持不变）';
-      dom.apiKeyHint.textContent = '已保存 Key：' + masked + '；留空表示保持不变，填写新值将覆盖。';
+      dom.apiKeyInput.placeholder = tr('app.settings.keyPlaceholderSaved', { masked: masked });
+      dom.apiKeyHint.textContent = tr('app.settings.keyHintSaved', { masked: masked });
     } else {
-      dom.apiKeyInput.placeholder = '未配置（留空使用本地规则分析）';
-      dom.apiKeyHint.textContent = '当前未配置 API Key；不配置时使用本地规则生成行业、定位与 AI 机会建议。';
+      dom.apiKeyInput.placeholder = tr('app.settings.keyPlaceholderEmpty');
+      dom.apiKeyHint.textContent = tr('app.settings.keyHintEmpty');
     }
   }
 
   function settingsPayload() {
     const payload = { base_url: dom.baseUrlInput.value.trim(), model: dom.modelInput.value.trim() };
     if (!isKeylessService() && dom.apiKeyInput.value.trim()) payload.api_key = dom.apiKeyInput.value.trim();
+    if (dom.settingsLangSelect) payload.ui_language = dom.settingsLangSelect.value || '';
     return payload;
   }
 
   async function openSettingsModal() {
     openModal(dom.settingsModal, dom.presetSelect);
     clearSettingsTest();
-    dom.settingsStatus.textContent = '正在读取当前配置…';
+    dom.settingsStatus.textContent = tr('app.settings.loadingConfig');
     dom.settingsStatus.className = 'settings-status';
     state.settingsLoaded = false;
     dom.presetSelect.value = '';
@@ -1812,9 +1854,9 @@
       state.settingsLoaded = true;
     } catch (err) {
       if (dom.settingsModal.hidden) return;
-      dom.settingsStatus.textContent = '读取配置失败：' + (err.message || '未知错误');
+      dom.settingsStatus.textContent = tr('app.settings.readFailed', { error: err.message || tr('app.settings.unknownError') });
       dom.settingsStatus.className = 'settings-status is-err';
-      toast(err.message || '读取设置失败', 'error');
+      toast(err.message || tr('app.settings.readFailedToast'), 'error');
     } finally {
       syncSettingsControls();
     }
@@ -1824,28 +1866,28 @@
     if (dom.settingsTestBtn.disabled) return;
     state.settingsTesting = true;
     syncSettingsControls();
-    dom.settingsTestBtn.textContent = '测试中…';
+    dom.settingsTestBtn.textContent = tr('app.settings.testing');
     dom.settingsTestResult.hidden = false;
     dom.settingsTestResult.className = 'settings-test is-pending';
-    dom.settingsTestResult.textContent = '正在测试连接，请稍候…';
+    dom.settingsTestResult.textContent = tr('app.settings.testingHint');
     try {
       const payload = settingsPayload();
       const res = (await apiFetch(API.settingsTest, { method: 'POST', json: payload })) || {};
       const ok = !!res.ok;
       const latency = toFiniteNumber(res.latency_ms);
-      const msg = asString(res.message).trim() || (ok ? '模型响应正常' : '未知错误');
+      const msg = asString(res.message).trim() || (ok ? tr('app.settings.modelOk') : tr('app.settings.unknownError'));
       dom.settingsTestResult.className = 'settings-test ' + (ok ? 'is-ok' : 'is-err');
-      dom.settingsTestResult.textContent = (ok ? '连接成功' : '连接失败') + '：' + msg +
-        (latency !== null ? '（耗时 ' + Math.round(latency) + ' ms）' : '');
-      toast(ok ? '连接测试成功' : '连接测试失败', ok ? 'success' : 'error');
+      dom.settingsTestResult.textContent = (ok ? tr('app.settings.testOk') : tr('app.settings.testFail')) + '：' + msg +
+        (latency !== null ? tr('app.settings.testLatency', { n: Math.round(latency) }) : '');
+      toast(ok ? tr('app.settings.testOkToast') : tr('app.settings.testFailToast'), ok ? 'success' : 'error');
     } catch (err) {
       dom.settingsTestResult.className = 'settings-test is-err';
-      dom.settingsTestResult.textContent = '测试失败：' + (err.message || '无法连接后端服务');
-      toast(err.message || '测试连接失败', 'error');
+      dom.settingsTestResult.textContent = tr('app.settings.testFailed', { error: err.message || tr('app.error.backendUnreachableShort') });
+      toast(err.message || tr('app.settings.testFailToast'), 'error');
     } finally {
       state.settingsTesting = false;
       syncSettingsControls();
-      dom.settingsTestBtn.textContent = '测试连接';
+      dom.settingsTestBtn.textContent = tr('app.settings.testButton');
     }
   }
 
@@ -1853,31 +1895,37 @@
     if (dom.settingsSaveBtn.disabled) return;
     const payload = settingsPayload();
     if (!/^https?:\/\//i.test(payload.base_url)) {
-      toast('请填写以 http:// 或 https:// 开头的 Base URL', 'warning');
+      toast(tr('app.settings.errBaseUrl'), 'warning');
       dom.baseUrlInput.focus();
       return;
     }
     if (!payload.model) {
-      toast('请填写模型名称', 'warning');
+      toast(tr('app.settings.errModel'), 'warning');
       dom.modelInput.focus();
       return;
     }
     state.settingsSaving = true;
     syncSettingsControls();
-    dom.settingsSaveBtn.textContent = '保存中…';
+    dom.settingsSaveBtn.textContent = tr('app.settings.saving');
     try {
       const s = await apiFetch(API.settings, { method: 'PUT', json: payload });
       state.settings = s || {};
       fillSettingsForm(state.settings);
       clearSettingsTest();
-      toast('设置已保存', 'success');
+      toast(tr('app.settings.saved'), 'success');
       await loadHealth({ silent: true });
+      // 全局默认界面语言变了：本浏览器也切过去并重新渲染。
+      if (payload.ui_language && window.I18N && typeof window.I18N.setLang === 'function'
+          && window.I18N.getLang() !== payload.ui_language) {
+        window.I18N.setLang(payload.ui_language);
+        window.location.reload();
+      }
     } catch (err) {
-      toast(err.message || '保存设置失败', 'error');
+      toast(err.message || tr('app.settings.saveFailed'), 'error');
     } finally {
       state.settingsSaving = false;
       syncSettingsControls();
-      dom.settingsSaveBtn.textContent = '保存';
+      dom.settingsSaveBtn.textContent = tr('app.settings.saveButton');
     }
   }
 
@@ -1885,7 +1933,7 @@
     if (dom.settingsClearBtn.disabled) return;
     const configured = !!(state.settings && state.settings.configured);
     if (configured) {
-      const ok = window.confirm('确定清除已保存的 API Key？清除后将使用本地规则生成分析建议。');
+      const ok = window.confirm(tr('app.settings.confirmClearKey'));
       if (!ok) return;
     }
     state.settingsSaving = true;
@@ -1895,10 +1943,10 @@
       state.settings = s || {};
       fillSettingsForm(state.settings);
       clearSettingsTest();
-      toast('API Key 已清除，将使用本地规则分析', 'success');
+      toast(tr('app.settings.keyCleared'), 'success');
       await loadHealth({ silent: true });
     } catch (err) {
-      toast(err.message || '清除 API Key 失败', 'error');
+      toast(err.message || tr('app.settings.clearFailed'), 'error');
     } finally {
       state.settingsSaving = false;
       syncSettingsControls();
@@ -1976,10 +2024,10 @@
     const authorized = !!(savedOAuth && draft.oauth_authorized);
     dom.maOAuthStatus.className = 'ma-oauth-status ' + (authorized ? 'is-ok' : 'is-warn');
     if (authorized) {
-      dom.maOAuthStatus.textContent = '已授权（OAuth2 令牌有效）';
+      dom.maOAuthStatus.textContent = tr('app.mailAccount.oauthAuthorized');
       dom.maOAuthRevoke.hidden = false;
     } else {
-      dom.maOAuthStatus.textContent = savedOAuth ? '尚未授权，请点击右侧「授权 Outlook 账号」' : '尚未授权（点击授权会先保存账号）';
+      dom.maOAuthStatus.textContent = savedOAuth ? tr('app.mailAccount.oauthNotAuthorized') : tr('app.mailAccount.oauthNotAuthorizedHint');
       dom.maOAuthRevoke.hidden = true;
     }
   }
@@ -1987,7 +2035,7 @@
   function renderMailAccounts() {
     const items = state.mailAccounts || [];
     if (!items.length) {
-      dom.maList.replaceChildren(h('p', { class: 'hint', text: '尚未配置发件邮箱账号，发送功能不可用。' }));
+      dom.maList.replaceChildren(h('p', { class: 'hint', text: tr('app.mailAccount.none') }));
       return;
     }
     dom.maList.replaceChildren(...items.map(function (account) {
@@ -1997,16 +2045,16 @@
         account.host + ':' + account.port,
         isOAuth ? null : account.username].filter(Boolean).join(' · ');
       const warn = isOAuth
-        ? (account.oauth_authorized ? null : 'OAuth 未授权，点击编辑后点击「授权 Outlook 账号」')
-        : (account.has_password ? null : '未设置密码，将跳过登录');
+        ? (account.oauth_authorized ? null : tr('app.mailAccount.warnOAuth'))
+        : (account.has_password ? null : tr('app.mailAccount.warnNoPassword'));
       return h('div', { class: 'ma-item' },
         h('div', { class: 'ma-item-main' },
           h('strong', { text: account.name || account.email }),
           h('small', { text: detail }),
           warn ? h('small', { class: 'ma-warn', text: warn }) : null,
-          account.is_default ? h('span', { class: 'badge', text: '默认' }) : null),
+          account.is_default ? h('span', { class: 'badge', text: tr('app.mailAccount.defaultBadge') }) : null),
         h('button', {
-          class: 'btn btn-outline btn-sm', text: '编辑',
+          class: 'btn btn-outline btn-sm', text: tr('app.mailAccount.edit'),
           on: { click: function () { openMailAccountForm(account); } },
         }));
     }));
@@ -2054,7 +2102,7 @@
       state.mailAccounts = (data && data.items) || [];
     } catch (err) {
       state.mailAccounts = [];
-      if (!dom.settingsModal.hidden) toast(err.message || '读取邮箱账号失败', 'error');
+      if (!dom.settingsModal.hidden) toast(err.message || tr('app.mailAccount.readFailed'), 'error');
     } finally {
       state.mailAccountsLoaded = true;
       renderMailAccounts();
@@ -2062,12 +2110,12 @@
   }
 
   function mailAccountProblem(payload) {
-    if (!payload.email || !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(payload.email)) return '请填写有效的发件邮箱。';
+    if (!payload.email || !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(payload.email)) return tr('app.mailAccount.errEmail');
     if (payload.auth === 'oauth' && !payload.oauth_client_id) {
-      return 'OAuth2 账号需要填写 Azure 应用的客户端 ID（Application (client) ID）。';
+      return tr('app.mailAccount.errOAuthClientId');
     }
-    if (!payload.host || /\s/.test(payload.host)) return '请填写 SMTP 服务器地址。';
-    if (!payload.port || payload.port < 1 || payload.port > 65535) return '请填写 1–65535 之间的端口。';
+    if (!payload.host || /\s/.test(payload.host)) return tr('app.mailAccount.errHost');
+    if (!payload.port || payload.port < 1 || payload.port > 65535) return tr('app.mailAccount.errPort');
     return '';
   }
 
@@ -2107,9 +2155,9 @@
       if (!saved) return;
       closeMailAccountForm();
       renderMailAccounts();
-      toast('邮箱账号已保存', 'success');
+      toast(tr('app.mailAccount.saved'), 'success');
     } catch (err) {
-      toast(err.message || '保存邮箱账号失败', 'error');
+      toast(err.message || tr('app.mailAccount.saveFailed'), 'error');
     }
   }
 
@@ -2131,7 +2179,7 @@
       const info = (await apiFetch(oauthAccountPath(saved.id, '/start'), { method: 'POST' })) || {};
       openOAuthFlow(saved.id, info);
     } catch (err) {
-      toast(err.message || '发起 OAuth 授权失败', 'error');
+      toast(err.message || tr('app.mailAccount.oauthStartFailed'), 'error');
     } finally {
       dom.maOAuthAuthorize.disabled = false;
     }
@@ -2144,7 +2192,7 @@
     dom.maOAuthCode.textContent = asString(info.user_code) || '—';
     dom.maOAuthFlow.hidden = false;
     dom.maOAuthFlowStatus.className = 'settings-test is-pending';
-    dom.maOAuthFlowStatus.textContent = asString(info.message) || '等待您在浏览器中完成登录并同意授权…';
+    dom.maOAuthFlowStatus.textContent = asString(info.message) || tr('app.mailAccount.oauthWaiting');
     const expires = toFiniteNumber(info.expires_in);
     const interval = toFiniteNumber(info.interval);
     state.oauthFlowAccountId = accountId;
@@ -2165,14 +2213,14 @@
     if (state.oauthFlowAccountId !== accountId) return;
     if (Date.now() > state.oauthFlowDeadline) {
       dom.maOAuthFlowStatus.className = 'settings-test is-err';
-      dom.maOAuthFlowStatus.textContent = '验证码已过期，请点击「取消等待」后重新点击授权。';
+      dom.maOAuthFlowStatus.textContent = tr('app.mailAccount.oauthExpired');
       return;
     }
     try {
       const res = (await apiFetch(oauthAccountPath(accountId, '/poll'), { method: 'POST' })) || {};
       if (state.oauthFlowAccountId !== accountId) return;
       if (res.status === 'success') {
-        toast('OAuth 授权成功', 'success');
+        toast(tr('app.mailAccount.oauthSuccess'), 'success');
         hideOAuthFlow();
         await loadMailAccounts();
         const saved = (state.mailAccounts || []).find(function (a) { return a.id === accountId; });
@@ -2184,17 +2232,17 @@
       if (res.status === 'pending') {
         const next = Number(res.interval);
         if (Number.isFinite(next) && next > 0) state.oauthFlowInterval = Math.max(5, next);
-        dom.maOAuthFlowStatus.textContent = asString(res.message) || '等待您在浏览器中完成登录并同意授权…';
+        dom.maOAuthFlowStatus.textContent = asString(res.message) || tr('app.mailAccount.oauthWaiting');
         scheduleOAuthPoll(accountId);
         return;
       }
       dom.maOAuthFlowStatus.className = 'settings-test is-err';
-      dom.maOAuthFlowStatus.textContent = asString(res.message) || 'OAuth 授权失败，请重试。';
+      dom.maOAuthFlowStatus.textContent = asString(res.message) || tr('app.mailAccount.oauthFailed');
       toast(dom.maOAuthFlowStatus.textContent, 'error');
     } catch (err) {
       if (state.oauthFlowAccountId !== accountId) return;
       dom.maOAuthFlowStatus.className = 'settings-test is-err';
-      dom.maOAuthFlowStatus.textContent = '查询授权状态失败：' + (err.message || '无法连接后端服务');
+      dom.maOAuthFlowStatus.textContent = tr('app.mailAccount.oauthPollFailed', { error: err.message || tr('app.error.backendUnreachableShort') });
       state.oauthFlowInterval = Math.min(15, state.oauthFlowInterval + 2);
       scheduleOAuthPoll(accountId);
     }
@@ -2203,7 +2251,7 @@
   async function revokeMailOAuth() {
     const draft = state.mailAccountDraft;
     if (!draft || !draft.id) return;
-    if (!window.confirm('确定清除该账号的 OAuth2 授权？清除后需重新点击授权才能发信。')) return;
+    if (!window.confirm(tr('app.mailAccount.confirmRevoke'))) return;
     try {
       await apiFetch(oauthAccountPath(draft.id, ''), { method: 'DELETE' });
       hideOAuthFlow();
@@ -2212,9 +2260,9 @@
       if (saved) state.mailAccountDraft = Object.assign({}, saved);
       syncMailAuthFields();
       renderMailAccounts();
-      toast('已清除 OAuth 授权', 'success');
+      toast(tr('app.mailAccount.revoked'), 'success');
     } catch (err) {
-      toast(err.message || '清除 OAuth 授权失败', 'error');
+      toast(err.message || tr('app.mailAccount.revokeFailed'), 'error');
     }
   }
 
@@ -2224,7 +2272,7 @@
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(code);
-        toast('验证码已复制', 'success');
+        toast(tr('app.mailAccount.codeCopied'), 'success');
         return;
       }
     } catch (e) { /* 退化到选中文本 */ }
@@ -2235,22 +2283,22 @@
       selection.removeAllRanges();
       selection.addRange(range);
     }
-    toast('已选中验证码，请按 Ctrl+C 复制', 'info');
+    toast(tr('app.mailAccount.codeSelected'), 'info');
   }
 
   async function deleteMailAccount() {
     const draft = state.mailAccountDraft;
     if (!draft || !draft.id) return;
-    if (!window.confirm('确定删除邮箱账号「' + (draft.name || draft.email) + '」？')) return;
+    if (!window.confirm(tr('app.mailAccount.confirmDelete', { name: draft.name || draft.email }))) return;
     const list = (state.mailAccounts || []).filter(function (a) { return a.id !== draft.id; }).map(accountStub);
     try {
       const data = await apiFetch(API.mailAccounts, { method: 'PUT', json: { accounts: list } });
       state.mailAccounts = (data && data.items) || [];
       closeMailAccountForm();
       renderMailAccounts();
-      toast('邮箱账号已删除', 'success');
+      toast(tr('app.mailAccount.deleted'), 'success');
     } catch (err) {
-      toast(err.message || '删除邮箱账号失败', 'error');
+      toast(err.message || tr('app.mailAccount.deleteFailed'), 'error');
     }
   }
 
@@ -2264,17 +2312,17 @@
     dom.maTest.disabled = true;
     dom.maTestResult.hidden = false;
     dom.maTestResult.className = 'settings-test is-pending';
-    dom.maTestResult.textContent = '正在测试 SMTP 连接，请稍候…';
+    dom.maTestResult.textContent = tr('app.mailAccount.testing');
     dom.maApplyAdvice.hidden = true;
     dom.maDiagnosis.hidden = true;
     try {
       const res = (await apiFetch(API.mailAccountsTest, { method: 'POST', json: { account: payload } })) || {};
       const ok = !!res.ok;
       const latency = toFiniteNumber(res.latency_ms);
-      const msg = asString(res.message).trim() || (ok ? '连接正常' : '未知错误');
+      const msg = asString(res.message).trim() || (ok ? tr('app.mailAccount.connected') : tr('app.settings.unknownError'));
       dom.maTestResult.className = 'settings-test ' + (ok ? 'is-ok' : 'is-err');
-      dom.maTestResult.textContent = (ok ? '连接成功' : '连接失败') + '：' + msg +
-        (latency !== null ? '（耗时 ' + Math.round(latency) + ' ms）' : '');
+      dom.maTestResult.textContent = (ok ? tr('app.settings.testOk') : tr('app.settings.testFail')) + '：' + msg +
+        (latency !== null ? tr('app.settings.testLatency', { n: Math.round(latency) }) : '');
       // 连不通时展示同主机各端口/协议的诊断结果，并提供一键套用建议组合。
       const diagnosis = res.diagnosis || null;
       const advice = res.advice || null;
@@ -2282,22 +2330,22 @@
         dom.maDiagnosis.replaceChildren(...diagnosis.results.map(function (item) {
           return h('li', {
             class: item.ok ? 'is-ok' : 'is-err',
-            text: `${protocolLabel(item.protocol)} · ${item.port} —— ${item.ok ? '可连接' : '不通：' + item.message}`,
+            text: `${protocolLabel(item.protocol)} · ${item.port} —— ${item.ok ? tr('app.mailAccount.diagOk') : tr('app.mailAccount.diagFail', { message: item.message })}`,
           });
         }));
         dom.maDiagnosis.hidden = false;
       }
       if (advice && advice.protocol) {
-        dom.maApplyAdvice.textContent = '套用建议：' + asString(advice.label || '');
+        dom.maApplyAdvice.textContent = tr('app.mailAccount.applyAdvice', { label: asString(advice.label || '') });
         dom.maApplyAdvice.dataset.protocol = advice.protocol;
         dom.maApplyAdvice.dataset.port = String(advice.port || '');
         dom.maApplyAdvice.hidden = false;
       }
-      toast(ok ? '邮箱连接测试成功' : '邮箱连接测试失败', ok ? 'success' : 'error');
+      toast(ok ? tr('app.mailAccount.testOkToast') : tr('app.mailAccount.testFailToast'), ok ? 'success' : 'error');
     } catch (err) {
       dom.maTestResult.className = 'settings-test is-err';
-      dom.maTestResult.textContent = '测试失败：' + (err.message || '无法连接后端服务');
-      toast(err.message || '测试邮箱连接失败', 'error');
+      dom.maTestResult.textContent = tr('app.settings.testFailed', { error: err.message || tr('app.error.backendUnreachableShort') });
+      toast(err.message || tr('app.mailAccount.testFailToastErr'), 'error');
     } finally {
       dom.maTest.disabled = false;
     }
@@ -2354,7 +2402,7 @@
       if (hasActiveTasks()) ensurePolling(POLL_MS);
     } catch (err) {
       markBackendOffline();
-      if (!opts.silent) toast(err.message || '加载任务列表失败', 'error');
+      if (!opts.silent) toast(err.message || tr('app.error.loadTasksFailed'), 'error');
       updateWorkspaceVisibility();
       if (opts.bootstrap) ensurePolling(POLL_RETRY_MS);
     }
@@ -2395,7 +2443,7 @@
       const id = state.selectedId;
       let fresh = tasks.find(function (t) { return t && t.id === id; });
       if (!fresh) {
-        if (id) toast('之前选中的任务已不存在', 'info');
+        if (id) toast(tr('app.task.selectionGone'), 'info');
         await selectDefaultTask();
         return;
       }
@@ -2407,7 +2455,7 @@
       }
       if (version !== state.listVersion || id !== state.selectedId) return;
       if (!fresh || !fresh.id) {
-        toast('当前任务已不存在', 'warning');
+        toast(tr('app.task.currentGone'), 'warning');
         state.tasks = tasks.filter(function (t) { return t && t.id !== id; });
         renderTaskList();
         await selectDefaultTask();
@@ -2420,7 +2468,7 @@
       markBackendOffline();
       if (!state.pollErrorToastShown) {
         state.pollErrorToastShown = true;
-        toast((err && err.message) || '刷新任务失败，正在重试…', 'error');
+        toast((err && err.message) || tr('app.error.refreshFailed'), 'error');
       }
     } finally {
       state.polling = false;
@@ -2435,7 +2483,7 @@
     const locs = parseLines(dom.locations.value);
     const el = dom.queryPreview;
     if (!kws.length) {
-      el.textContent = '请输入至少一个关键词，例如 coffee shops、dental clinics（每行一个）。';
+      el.textContent = tr('app.form.hintKeywords');
       el.classList.add('is-muted');
       return;
     }
@@ -2443,10 +2491,14 @@
     if (locs.length) {
       const raw = kws.length * locs.length;
       const count = Math.min(100, raw);
-      el.textContent = '将生成 ' + count + ' 个搜索查询（' + kws.length + ' 个关键词 × ' + locs.length + ' 个地区' +
-        (raw > 100 ? '，按上限取前 100 个' : '') + '），格式：关键词 in 地区';
+      el.textContent = tr('app.form.previewCount', {
+        n: count,
+        k: kws.length,
+        l: locs.length,
+        extra: raw > 100 ? tr('app.form.previewCapped') : '',
+      });
     } else {
-      el.textContent = '未填写地区：将直接搜索 ' + kws.length + ' 个关键词';
+      el.textContent = tr('app.form.previewNoLocation', { n: kws.length });
     }
   }
 
@@ -2462,21 +2514,22 @@
     state.creating = !!busy;
     dom.startBtn.disabled = !!busy;
     dom.demoBtn.disabled = !!busy;
-    dom.startBtnText.textContent = busy && mode === 'live' ? '正在创建…' : '开始抓取';
-    dom.demoBtnText.textContent = busy && mode === 'demo' ? '正在创建演示…' : '运行离线演示';
+    dom.startBtnText.textContent = busy && mode === 'live' ? tr('app.form.creating') : tr('app.form.startButton');
+    dom.demoBtnText.textContent = busy && mode === 'demo' ? tr('app.form.creatingDemo') : tr('app.form.demoButton');
   }
 
   async function createTask(demo) {
     if (state.creating) return;
     let payload;
+    const taskLang = dom.taskLangSelect ? (dom.taskLangSelect.value || '') : '';
     if (demo) {
-      payload = { demo: true };
+      payload = { demo: true, lang: taskLang };
     } else {
       const keywords = parseLines(dom.keywords.value);
       const locations = parseLines(dom.locations.value);
       if (!keywords.length) {
-        setKeywordsError('请至少输入一个关键词');
-        toast('请至少输入一个关键词', 'warning');
+        setKeywordsError(tr('app.form.errKeywords'));
+        toast(tr('app.form.errKeywords'), 'warning');
         dom.keywords.focus();
         return;
       }
@@ -2488,6 +2541,7 @@
       dom.concurrency.value = String(concurrency);
       const proxy = dom.proxy.value.trim();
       payload = {
+        lang: taskLang,
         keywords: keywords,
         locations: locations,
         max_results: maxResults,
@@ -2501,7 +2555,7 @@
     setCreating(true, demo ? 'demo' : 'live');
     try {
       const task = await apiFetch(API.tasks, { method: 'POST', json: payload });
-      toast(demo ? '离线演示任务已创建' : '抓取任务已创建', 'success');
+      toast(demo ? tr('app.form.demoCreated') : tr('app.form.created'), 'success');
       if (task && task.id) {
         state.listVersion++;
         let found = false;
@@ -2516,7 +2570,7 @@
         await refreshTasks({ silent: true });
       }
     } catch (err) {
-      toast(err.message || '创建任务失败', 'error');
+      toast(err.message || tr('app.error.createFailed'), 'error');
     } finally {
       setCreating(false, null);
     }
@@ -2578,7 +2632,7 @@
       dom.proxy.closest('details').open = true;
       renderTaskRoute();
       dom.proxy.focus();
-      toast('已将后端固定代理填入任务表单', 'success');
+      toast(tr('app.proxy.filled'), 'success');
     });
 
     dom.refreshTasksBtn.addEventListener('click', function () {
@@ -2649,6 +2703,14 @@
 
     // 设置弹窗
     dom.openSettingsBtn.addEventListener('click', openSettingsModal);
+    if (dom.langSelect) {
+      dom.langSelect.addEventListener('change', function () {
+        const lang = dom.langSelect.value;
+        if (!window.I18N || typeof window.I18N.setLang !== 'function') return;
+        window.I18N.setLang(lang);
+        window.location.reload();
+      });
+    }
     dom.settingsCloseBtn.addEventListener('click', function () { hideOAuthFlow(); closeModal(dom.settingsModal); });
     dom.settingsCancelBtn.addEventListener('click', function () { hideOAuthFlow(); closeModal(dom.settingsModal); });
     dom.settingsModal.addEventListener('click', function (ev) {
@@ -2768,8 +2830,31 @@
 
   // ====================================================================== 启动
   let mailTask;
-  function init() {
+
+  /** 初始化界面语言：优先浏览器记住的语言，其次服务端默认语言，最后回退 zh-CN。 */
+  async function initLanguage() {
+    let defaultLang = '';
+    try {
+      // 后端不可用时不能卡住首屏，最多等 3 秒。
+      const s = await Promise.race([
+        apiFetch(API.settings),
+        new Promise(function (resolve) { window.setTimeout(function () { resolve(null); }, 3000); }),
+      ]);
+      defaultLang = asString(s && s.ui_language);
+    } catch (err) {
+      defaultLang = '';
+    }
+    state.uiLanguage = defaultLang;
+    try {
+      if (window.I18N && typeof window.I18N.init === 'function') window.I18N.init(defaultLang);
+    } catch (err) { /* i18n 运行时不可用时保持中文兜底 */ }
+    const lang = (window.I18N && typeof window.I18N.getLang === 'function') ? window.I18N.getLang() : 'zh-CN';
+    if (dom.langSelect) dom.langSelect.value = lang;
+  }
+
+  async function init() {
     cacheDom();
+    await initLanguage();
     mailTask = window.initMailTask?.({ $, h, apiFetch, mailtoHref, current: () => state.selectedTask,
       refreshLogs: () => fetchLogs({ force: true }) });
     $('mailTaskBtn').disabled = !mailTask;

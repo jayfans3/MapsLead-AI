@@ -24,10 +24,14 @@ VERSION = "1.0.0"
 
 INTERNAL_BASE_URL = "http://10.210.33.99:8000/v1"
 INTERNAL_MODEL = "deepseek-v4.1-flash"
+# 界面语言（全局默认）与任务级内容语言。zh-CN 为默认，en-US 为英文界面。
+UI_LANGUAGES = ("zh-CN", "en-US")
+DEFAULT_UI_LANGUAGE = "zh-CN"
 DEFAULT_SETTINGS: dict[str, str] = {
     "base_url": INTERNAL_BASE_URL,
     "model": INTERNAL_MODEL,
     "api_key": "",
+    "ui_language": DEFAULT_UI_LANGUAGE,
 }
 LEGACY_BASE_URL = "https://api.deepseek.com/v1"
 OPENAI_BASE_URL = "https://api.openai.com/v1"
@@ -71,7 +75,7 @@ def load_settings() -> dict[str, str]:
         saved = _read_saved_settings()
     except (OSError, ValueError, RecursionError):
         logging.getLogger(__name__).warning("无法读取 LLM 配置或配置无效，已禁用远程分析并切换至本地规则。")
-        return {"base_url": OPENAI_BASE_URL, "model": OPENAI_MODEL, "api_key": ""}
+        return {"base_url": OPENAI_BASE_URL, "model": OPENAI_MODEL, "api_key": "", "ui_language": DEFAULT_UI_LANGUAGE}
     s = dict.fromkeys(DEFAULT_SETTINGS, "")
     for env_key, key in (("LLM_BASE_URL", "base_url"), ("LLM_MODEL", "model"), ("LLM_API_KEY", "api_key")):
         val = os.getenv(env_key)
@@ -94,6 +98,8 @@ def load_settings() -> dict[str, str]:
         s["api_key"] = ""
     if not s["model"]:
         s["model"] = "deepseek-chat" if s["base_url"].rstrip("/") == LEGACY_BASE_URL else OPENAI_MODEL
+    if s.get("ui_language") not in UI_LANGUAGES:
+        s["ui_language"] = DEFAULT_UI_LANGUAGE
     return s
 
 
@@ -102,6 +108,17 @@ def save_settings(settings: dict[str, str]) -> dict[str, str]:
     clean = {k: str(settings.get(k, "") or "").strip() for k in DEFAULT_SETTINGS}
     if internal_endpoint(clean["base_url"]):
         clean["api_key"] = ""
+    if clean.get("ui_language") not in UI_LANGUAGES:
+        # 只改 LLM 配置时不应把界面语言重置：沿用已保存的值。
+        try:
+            previous = _read_saved_settings() or {}
+        except (OSError, ValueError, RecursionError):
+            previous = {}
+        clean["ui_language"] = (
+            previous.get("ui_language")
+            if previous.get("ui_language") in UI_LANGUAGES
+            else DEFAULT_UI_LANGUAGE
+        )
     SETTINGS_PATH.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
     return load_settings()
 

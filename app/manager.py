@@ -524,6 +524,8 @@ class TaskManager:
         headless = bool(params.get("headless", True))
         hl = str(params.get("hl") or "en")
         gl = str(params.get("gl") or "")
+        # 任务级内容语言；留空表示跟随全局界面语言设置。
+        content_lang = str(params.get("lang") or "").strip()
 
         db.update_task(
             task_id, total_queries=total_queries, progress=2, message="正在启动浏览器抓取"
@@ -821,6 +823,8 @@ class TaskManager:
         ai_done_count = 0
         settings = load_settings()
         use_llm = llm_configured(settings)
+        # 内容语言：任务级优先，其次全局界面语言，最后中文。
+        analysis_lang = content_lang or str(settings.get("ui_language") or "") or "zh-CN"
         db.update_task(
             task_id,
             progress=75,
@@ -841,7 +845,7 @@ class TaskManager:
                     self._check_cancel(event)
                     place = dict(result)
                     try:
-                        analysis = await analyze_company(place, settings)
+                        analysis = await analyze_company(place, settings, analysis_lang)
                     except TaskCancelled:
                         raise
                     except Exception as exc:
@@ -851,7 +855,7 @@ class TaskManager:
                             f"AI 分析异常，改用本地规则：{result.get('name')} → {_safe_error(exc)}",
                             "warning",
                         )
-                        analysis = analyze_company_heuristic(place)
+                        analysis = analyze_company_heuristic(place, analysis_lang)
                     # 取消后不得再写库/更新进度
                     self._check_cancel(event)
                     fields = {

@@ -47,7 +47,7 @@ RESULT_KEYS = {
 LOG_KEYS = {"id", "ts", "level", "message"}
 HEALTH_KEYS = {"app", "version", "google_reachable", "google_proxy_reachable",
                "llm_configured", "llm_model", "llm_engine_label"}
-SETTINGS_KEYS = {"base_url", "model", "api_key_masked", "configured", "engine_label"}
+SETTINGS_KEYS = {"base_url", "model", "api_key_masked", "configured", "engine_label", "ui_language"}
 
 DEMO_QUERIES = [
     "coffee shops in Berlin, Germany",
@@ -668,6 +668,7 @@ def test_06_settings_security_and_local_llm_test(client, server):
         "api_key_masked": "",
         "configured": True,
         "engine_label": f"AI 大模型 · {DEFAULT_MODEL}",
+        "ui_language": "zh-CN",
     }
     assert "api_key" not in s
 

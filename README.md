@@ -17,7 +17,7 @@ Google Maps 海外企业线索采集 + 官网邮箱/社媒富化 + AI 分析（�
 - **离线演示模式**：内置 12 家虚构海外企业（3 个查询 × 4 家），无需联网、无需 API Key，约 5–10 秒模拟完整抓取/富化/分析流程。
 - **任务队列**：单 worker 队列、实时进度与日志、支持取消（保留已入库结果）、服务重启自动把中断任务标记为失败。
 - **导出**：CSV（UTF-8 BOM）、XLSX（样式/冻结首行/筛选/列宽/换行/数值格式）、JSON（英文键，保留数组与对象），内置公式注入防护。
-- **Web UI**：无构建步骤、无外网 CDN 的中文界面（`app/static/`）。
+- **Web UI**：无构建步骤、无外网 CDN 的界面（`app/static/`），内置中文 / 英文两种语言，可全局设置并按浏览器切换。
 
 ---
 
@@ -40,7 +40,9 @@ app/
   manager.py         TaskManager：队列、worker、demo/live 流程、取消
   main.py            FastAPI 路由、静态文件、lifespan、/api/health 探测
   scraper/           抓取模块：utils.py（纯函数）、enrich.py（官网富化）、maps.py（Playwright）
-  static/            前端：index.html / styles.css / app.js
+  static/            前端：index.html / styles.css / app.js / mail.js / auto_send.js / hooks.js
+  static/i18n.js     多语言运行时（t / apply / setLang）
+  static/locales/    语言包：{语言}.{core,app,mail,autosend,hooks}.js
 run.py               uvicorn 启动入口（默认 127.0.0.1:8000，支持 --host/--port）
 scripts/
   export_demo.py     生成并校验 examples/demo_results.{csv,xlsx,json}
@@ -190,6 +192,20 @@ python scripts/export_demo.py
 
 ---
 
+## 多语种（界面语言与分析语言）
+
+**界面语言**：内置简体中文（默认）与英文两种语言。
+
+- 顶栏语言切换器只影响**当前浏览器**（记在 `localStorage`，切换后刷新页面生效）。
+- 「设置 → 界面语言」是**全局默认**，保存在 `data/settings.json` 的 `ui_language` 字段；新浏览器首次打开按它显示。修改 LLM 配置不会重置该字段。
+- 实现方式：`app/static/i18n.js` 是零依赖运行时；语言包在 `app/static/locales/{语言}.{core,app,mail,autosend,hooks}.js`。HTML 静态文案用 `data-i18n="键"` / `data-i18n-attr="placeholder:键"` 标记，JS 里用 `tr('键', {变量})`。新增语言只需再加一份语言包文件并在 `index.html` 里引用。
+
+**分析语言**：新建任务的「高级设置 → 分析语言」可按任务覆盖，决定该任务 AI 分析结论（`industry` / `description` / `positioning` / `ai_opportunities`）的语言，存进任务 `params.lang`（`""` 表示跟随全局设置）。配置了模型时用对应语言的提示词，未配置模型时本地规则有英文版本。
+
+当前限制：邮件方案/销售话术与规则预评（匹配度、可实施性等）仍只有中文；导出文件的 28 个表头固定中文。
+
+---
+
 ## Mail Task：从草稿到反馈
 
 1. 选择采集任务，按企业、行业、地区、邮箱、评分或审批状态筛选。一次选择 1–50 家企业生成邮件；重复生成不会覆盖已有稿件。没有邮箱也可先写草稿。
@@ -264,10 +280,10 @@ python scripts/export_demo.py
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | 中文 Web 界面（`app/static/index.html`） |
+| GET | `/` | Web 界面（`app/static/index.html`，默认中文，可切英文） |
 | GET | `/api/health` | `{app, version, google_reachable, google_proxy_reachable, llm_configured, llm_model, llm_engine_label}` |
-| GET | `/api/settings` | `{base_url, model, api_key_masked, configured, engine_label}` |
-| PUT | `/api/settings` | 更新设置（仅同一非内网地址留空保留 Key；`clear_key=true` 清空） |
+| GET | `/api/settings` | `{base_url, model, api_key_masked, configured, engine_label, ui_language}` |
+| PUT | `/api/settings` | 更新设置（仅同一非内网地址留空保留 Key；`clear_key=true` 清空；`ui_language` 设置全局默认界面语言） |
 | POST | `/api/settings/test` | 测试 LLM 连通性 → `{ok, message, latency_ms}` |
 | GET | `/api/tasks` | `{tasks: [Task]}`（按创建时间倒序，最多 100 条） |
 | POST | `/api/tasks` | 创建任务 → `Task`（201）；无效查询返回 400 |
@@ -307,12 +323,14 @@ python scripts/export_demo.py
   "demo": false,
   "concurrency": 6,
   "hl": "en",
-  "gl": ""
+  "gl": "",
+  "lang": ""
 }
 ```
 
 - `demo: true` 时忽略其他输入，固定 12 家虚构演示企业。
 - `max_results` 取值 1–300；`concurrency` 取值 1–12。
+- `lang` 是任务级分析语言：`""`（默认，跟随全局界面语言）、`"zh-CN"`、`"en-US"`；只影响该任务的 AI 分析结论语言（英文正文邮件方案与话术仍为中文）。
 - `Task` 字段：`id, title, mode, status, progress, message, error, params, total_queries, done_queries, places_found, enriched_count, ai_done_count, results_count, email_count, created_at, started_at, finished_at`（`params` 中的代理密码已打码）。
 - `Result` 字段：`id, task_id, place_key, name, category, industry, description, positioning, ai_opportunities, phone, website, emails, facebook, instagram, linkedin, twitter, youtube, tiktok, address, rating, reviews, price, hours, latitude, longitude, plus_code, maps_url, source_query, is_demo, analyzed_by, extra, created_at`。
 

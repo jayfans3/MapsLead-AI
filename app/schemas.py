@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from .config import UI_LANGUAGES
+
 
 class TaskCreate(BaseModel):
     keywords: list[str] = Field(default_factory=list)
@@ -18,6 +20,8 @@ class TaskCreate(BaseModel):
     concurrency: int = Field(6, ge=1, le=12)
     hl: str = "en"
     gl: str = ""
+    # 任务级内容语言：空串表示跟随全局设置（界面语言 / 设置里的界面语言）。
+    lang: str = ""
 
     @field_validator("keywords", "locations", "queries")
     @classmethod
@@ -50,12 +54,24 @@ class TaskCreate(BaseModel):
         v = (v or "").strip().lower()
         return v if len(v) == 2 and v.isalpha() else ""
 
+    @field_validator("lang")
+    @classmethod
+    def _clean_lang(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            return ""
+        alias = {"zh": "zh-CN", "zh-cn": "zh-CN", "en": "en-US", "en-us": "en-US"}
+        v = alias.get(v.lower(), v)
+        return v if v in UI_LANGUAGES else ""
+
 
 class SettingsUpdate(BaseModel):
     base_url: str | None = None
     model: str | None = None
     api_key: str | None = None
     clear_key: bool = False
+    # 界面语言（全局默认）：None 表示保持原值。
+    ui_language: str | None = None
 
 
 class SettingsTest(BaseModel):

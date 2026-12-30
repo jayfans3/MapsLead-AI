@@ -2,6 +2,7 @@
 
 /* 自动发行业指标 Grid 的纯视图层：只发 API 请求与渲染，不含业务规则。 */
 window.initAutoSend = function ({ $, h, apiFetch, toast }) {
+  const tr = (key, vars) => window.I18N.t(key, vars);
   const API = '/api/auto-send/rules';
   const KW_API = '/api/auto-send/keywords';
   const panel = $('autoSendPanel');
@@ -28,7 +29,8 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   };
   const scheduleText = r => r.schedule_type === 'daily'
-    ? `每天 ${r.run_time}` : `每 ${r.interval_minutes} 分钟`;
+    ? tr('app.autosend.schedule.daily', { time: r.run_time })
+    : tr('app.autosend.schedule.interval', { n: r.interval_minutes });
 
   async function refreshAccounts() {
     try {
@@ -43,11 +45,11 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     select.replaceChildren(
       h('option', {
         value: '',
-        text: accounts.length ? '默认发件账号（设置中标记的默认账号）' : '尚未配置发件账号',
+        text: accounts.length ? tr('app.autosend.account.default.option') : tr('app.autosend.account.none'),
       }),
       ...accounts.map(a => h('option', {
         value: a.id,
-        text: `${a.name || a.email} · ${a.email}${a.is_default ? '（默认）' : ''}`,
+        text: `${a.name || a.email} · ${a.email}${a.is_default ? tr('app.autosend.account.default.badge') : ''}`,
       }))
     );
     select.value = accounts.some(a => a.id === keep) ? keep : '';
@@ -79,12 +81,12 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
       type: 'button',
       class: 'as-kw-chip',
       text: w,
-      title: '点击填入行业名称',
+      title: tr('app.autosend.kw.title'),
       on: {
         click: () => {
           $('asIndustry').value = w;
           markCurrentChip();
-          $('asKwStatus').textContent = `已填入「${w}」。自动发按行业名称精确匹配已采集结果，请确认与采集行业一致。`;
+          $('asKwStatus').textContent = tr('app.autosend.kw.filled', { word: w });
         },
       },
     })));
@@ -101,12 +103,12 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
   async function findKeywords(force) {
     const q = $('asIndustry').value.trim();
     if (!q) {
-      resetKeywords('输入行业后自动查询 Google 搜索建议');
+      resetKeywords(tr('app.autosend.kw.hint'));
       return;
     }
     if (!force && q === kwLast) return;
     const seq = ++kwSeq;
-    $('asKwStatus').textContent = '正在查询 Google 相关关键词…';
+    $('asKwStatus').textContent = tr('app.autosend.kw.loading');
     try {
       const data = await apiFetch(`${KW_API}?q=${encodeURIComponent(q)}`);
       if (seq !== kwSeq) return;
@@ -114,7 +116,7 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
       renderKeywords(data);
     } catch (e) {
       if (seq !== kwSeq) return;
-      $('asKwStatus').textContent = e.message || '关键词查询失败';
+      $('asKwStatus').textContent = e.message || tr('app.autosend.kw.failed');
       $('asKwList').hidden = true;
       $('asKwLinks').hidden = true;
     }
@@ -133,15 +135,15 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     if (busy) return;
     busy = true;
     panel.setAttribute('aria-busy', 'true');
-    message('正在处理…');
+    message(tr('app.autosend.busy'));
     try {
       const text = await work();
       await load(true);
       message(text || okText || '');
       if (okText) notify(okText);
     } catch (e) {
-      message(e.message || '操作失败，请重试', true);
-      notify(e.message || '操作失败', false);
+      message(e.message || tr('app.autosend.action.failed'), true);
+      notify(e.message || tr('app.autosend.action.failed.short'), false);
     } finally {
       busy = false;
       panel.setAttribute('aria-busy', 'false');
@@ -165,40 +167,40 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
   function cell(r) {
     const active = r.status === 'active';
     const scoreText = r.avg_score == null ? '—' : `${r.avg_score} / 100`;
-    const accountText = r.account_email || (accounts.find(a => a.is_default)?.email || '默认发件账号');
+    const accountText = r.account_email || (accounts.find(a => a.is_default)?.email || tr('app.autosend.account.default.fallback'));
     return h('article', { class: `as-cell ${active ? 'as-active' : 'as-paused'}` },
       h('header', { class: 'as-cell-head' },
         h('strong', { class: 'as-industry', text: r.industry }),
         h('span', { class: `badge ${active ? 'status-badge status-completed' : 'status-badge status-cancelled'}`,
-                    text: active ? '运行中' : '已暂停' })),
+                    text: active ? tr('app.autosend.status.running') : tr('app.autosend.status.paused') })),
       h('div', { class: 'as-metrics' },
-        metric('规则预评平均指标', scoreText, `门槛 ≥ ${r.min_score}`),
-        metric('已发条数', `${r.sent_count} 条`, `待发候选 ${r.pending_count}`),
-        metric('最近一条时间', fmtTime(r.last_sent_at), r.last_sent_at ? 'UTC 转本地时间' : '尚未发送'),
-        metric('频率 / 定时', scheduleText(r), `下次 ${active ? fmtTime(r.next_run_at) : '已暂停'}`)),
-      h('p', { class: 'as-cell-meta', text: `每轮最多 ${r.batch_size} 条 · 发件：${accountText}` }),
-      r.last_error ? h('p', { class: 'as-cell-error', text: `最近异常：${r.last_error}` }) : null,
+        metric(tr('app.autosend.metric.avgscore'), scoreText, tr('app.autosend.metric.threshold', { n: r.min_score })),
+        metric(tr('app.autosend.metric.sent'), tr('app.autosend.metric.sent.value', { n: r.sent_count }), tr('app.autosend.metric.pending', { n: r.pending_count })),
+        metric(tr('app.autosend.metric.last'), fmtTime(r.last_sent_at), r.last_sent_at ? tr('app.autosend.metric.utc') : tr('app.autosend.metric.none')),
+        metric(tr('app.autosend.metric.schedule'), scheduleText(r), tr('app.autosend.metric.next', { time: active ? fmtTime(r.next_run_at) : tr('app.autosend.status.paused') }))),
+      h('p', { class: 'as-cell-meta', text: tr('app.autosend.cell.meta', { n: r.batch_size, account: accountText }) }),
+      r.last_error ? h('p', { class: 'as-cell-error', text: tr('app.autosend.cell.error', { error: r.last_error }) }) : null,
       h('div', { class: 'as-cell-actions' },
-        actionBtn(active ? '暂停' : '恢复', 'btn-outline',
+        actionBtn(active ? tr('app.autosend.action.pause') : tr('app.autosend.action.resume'), 'btn-outline',
           () => apiFetch(`${API}/${r.id}/${active ? 'pause' : 'resume'}`, { method: 'POST' }),
           false),
-        actionBtn('编辑', 'btn-outline', () => openForm(r)),
-        actionBtn('记录', 'btn-outline', () => openLogs(r)),
-        actionBtn('试跑', 'btn-ghost', () => apiFetch(`${API}/${r.id}/run`, {
+        actionBtn(tr('app.autosend.action.edit'), 'btn-outline', () => openForm(r)),
+        actionBtn(tr('app.autosend.action.logs'), 'btn-outline', () => openLogs(r)),
+        actionBtn(tr('app.autosend.action.dryrun'), 'btn-ghost', () => apiFetch(`${API}/${r.id}/run`, {
           method: 'POST', json: { dry_run: true },
-        }).then(res => `试跑：可发 ${res.sent} 条，跳过 ${res.skipped}，异常 ${res.errors}`), false),
-        actionBtn('立即发', 'btn-primary', () => {
-          if (!confirm(`确认立即按「${r.industry}」规则发送最多 ${r.batch_size} 条达标邮件？`)) {
-            return Promise.resolve('已取消立即发送');
+        }).then(res => tr('app.autosend.dryrun.result', { sent: res.sent, skipped: res.skipped, errors: res.errors })), false),
+        actionBtn(tr('app.autosend.action.sendnow'), 'btn-primary', () => {
+          if (!confirm(tr('app.autosend.confirm.send', { industry: r.industry, n: r.batch_size }))) {
+            return Promise.resolve(tr('app.autosend.cancelled.send'));
           }
           return apiFetch(`${API}/${r.id}/run`, { method: 'POST', json: { dry_run: false } })
-            .then(res => `已发送 ${res.sent} 条，跳过 ${res.skipped}，异常 ${res.errors}`);
+            .then(res => tr('app.autosend.send.result', { sent: res.sent, skipped: res.skipped, errors: res.errors }));
         }),
-        actionBtn('删除', 'btn-ghost-danger', () => {
-          if (!confirm(`删除「${r.industry}」自动发格子？发送记录会保留。`)) {
-            return Promise.resolve('已取消删除');
+        actionBtn(tr('app.autosend.action.delete'), 'btn-ghost-danger', () => {
+          if (!confirm(tr('app.autosend.confirm.delete', { industry: r.industry }))) {
+            return Promise.resolve(tr('app.autosend.cancelled.delete'));
           }
-          return apiFetch(`${API}/${r.id}`, { method: 'DELETE' }).then(() => '已删除行业格子');
+          return apiFetch(`${API}/${r.id}`, { method: 'DELETE' }).then(() => tr('app.autosend.deleted'));
         })));
   }
 
@@ -207,7 +209,7 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     $('asIndustries').replaceChildren(...industries.map(name => h('option', { value: name })));
     renderAccounts();
     if (!items.length) {
-      grid.replaceChildren(h('p', { class: 'as-empty', text: '暂无行业格子。点击「添加行业格子」为某个行业开启定时自动发送。' }));
+      grid.replaceChildren(h('p', { class: 'as-empty', text: tr('app.autosend.empty') }));
       return;
     }
     grid.replaceChildren(...items.map(cell));
@@ -221,7 +223,9 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
   }
   async function openForm(r) {
     editingId = r ? r.id : null;
-    $('asFormTitle').textContent = r ? `编辑行业格子 · ${r.industry}` : '添加行业格子';
+    $('asFormTitle').textContent = r
+      ? tr('app.autosend.form.title.edit', { industry: r.industry })
+      : tr('app.autosend.form.title.add');
     $('asIndustry').value = r ? r.industry : '';
     $('asIndustry').readOnly = !!r;
     $('asSchedule').value = r ? r.schedule_type : 'interval';
@@ -230,7 +234,7 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     $('asMinScore').value = r ? r.min_score : 80;
     $('asBatch').value = r ? r.batch_size : 1;
     $('asKwBox').hidden = !!r;
-    resetKeywords(r ? '' : '输入行业后自动查询 Google 搜索建议');
+    resetKeywords(r ? '' : tr('app.autosend.kw.hint'));
     $('asFormMsg').textContent = '';
     renderAccounts(r ? (r.account_id || '') : '');
     syncSchedule();
@@ -254,38 +258,44 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
       const url = editingId == null ? API : `${API}/${editingId}`;
       await apiFetch(url, { method: editingId == null ? 'POST' : 'PUT', json: payload });
       dialog.close();
-      return editingId == null ? `已添加「${payload.industry}」行业格子` : '已更新行业格子';
-    }, editingId == null ? '已添加行业格子' : '已更新行业格子');
+      return editingId == null
+        ? tr('app.autosend.form.added', { industry: payload.industry })
+        : tr('app.autosend.form.updated');
+    }, editingId == null ? tr('app.autosend.form.added.short') : tr('app.autosend.form.updated'));
   };
 
   // 发送记录弹窗
   async function openLogs(r) {
-    $('asLogTitle').textContent = `自动发记录 · ${r.industry}`;
-    $('asLogBody').replaceChildren(h('p', { text: '正在读取…' }));
+    $('asLogTitle').textContent = tr('app.autosend.logs.title', { industry: r.industry });
+    $('asLogBody').replaceChildren(h('p', { text: tr('app.autosend.loading') }));
     logDialog.showModal();
     try {
       const data = await apiFetch(`${API}/${r.id}/logs?limit=100`);
       const logs = data.items || [];
       if (!logs.length) {
-        $('asLogBody').replaceChildren(h('p', { text: '暂无发送记录。' }));
+        $('asLogBody').replaceChildren(h('p', { text: tr('app.autosend.logs.empty') }));
         return;
       }
-      const statusLabel = { sent: '已发送', skipped: '已跳过', error: '异常' };
+      const statusLabel = {
+        sent: 'app.autosend.log.status.sent',
+        skipped: 'app.autosend.log.status.skipped',
+        error: 'app.autosend.log.status.error',
+      };
       $('asLogBody').replaceChildren(...logs.slice().reverse().map(l => h('div', { class: 'as-log-row' },
         h('div', { class: 'as-log-head' },
-          h('span', { class: `as-log-tag as-log-${l.status}`, text: statusLabel[l.status] || l.status }),
+          h('span', { class: `as-log-tag as-log-${l.status}`, text: statusLabel[l.status] ? tr(statusLabel[l.status]) : l.status }),
           h('strong', { text: l.company || '# ' + l.id }),
-          l.score != null ? h('span', { text: `预评 ${l.score}` }) : null,
+          l.score != null ? h('span', { text: tr('app.autosend.log.score', { score: l.score }) }) : null,
           h('time', { text: fmtTime(l.ts) })),
-        h('p', { text: [l.recipient, l.sent_from ? `发件 ${l.sent_from}` : '', l.message].filter(Boolean).join(' · ') })
+        h('p', { text: [l.recipient, l.sent_from ? tr('app.autosend.log.from', { sender: l.sent_from }) : '', l.message].filter(Boolean).join(' · ') })
       )));
     } catch (e) {
-      $('asLogBody').replaceChildren(h('p', { class: 'as-error', text: e.message || '读取失败' }));
+      $('asLogBody').replaceChildren(h('p', { class: 'as-error', text: e.message || tr('app.autosend.logs.failed') }));
     }
   }
 
   $('asAdd').onclick = () => openForm(null);
-  $('asRefresh').onclick = () => act(async () => { await load(true); return '指标已刷新'; });
+  $('asRefresh').onclick = () => act(async () => { await load(true); return tr('app.autosend.refreshed'); });
   $('asCancel').onclick = () => dialog.close();
   $('asCloseIcon').onclick = () => dialog.close();
   $('asSchedule').onchange = syncSchedule;
@@ -310,6 +320,6 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
   window.setInterval(() => {
     if (!document.hidden) load(true).catch(() => {});
   }, 15000);
-  load(true).catch(e => message(e.message || '自动发指标加载失败', true));
+  load(true).catch(e => message(e.message || tr('app.autosend.load.failed'), true));
   return { load };
 };

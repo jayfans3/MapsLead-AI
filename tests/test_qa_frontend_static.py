@@ -78,20 +78,25 @@ def test_index_references_only_local_existing_assets():
         src = (tag.get("src") or "").strip()
         if not src:
             continue  # inline script
+        src = src.split("?", 1)[0]  # 允许 ?v= 缓存版本号
         assert not re.match(r"^(https?:)?//", src, re.I), f"发现外网脚本: {src}"
-        assert src.startswith("/"), f"脚本应为站内绝对路径: {src}"
+        # 允许相对路径（应用挂在子路径时按页面根解析）与绝对站内路径，但不能是站外地址
         if src.startswith("/static/"):
             target = STATIC_DIR / src[len("/static/"):]
-        else:
+        elif src.startswith("/"):
             target = STATIC_DIR / src.lstrip("/")
+        else:
+            assert src.startswith("static/"), f"脚本应为站内路径: {src}"
+            target = STATIC_DIR / src[len("static/"):]
         assert target.is_file(), f"脚本引用的文件不存在: {src} -> {target}"
     script_srcs = [t.get("src") for t in scripts if t.get("src")]
-    assert "/static/app.js" in script_srcs
-    assert any("defer" in t.attrs for t in scripts if t.get("src") == "/static/app.js")
+    assert any(s.endswith("app.js") for s in script_srcs), "未引用 app.js"
+    assert any("defer" in t.attrs for t in scripts if (t.get("src") or "").endswith("app.js"))
 
     links = soup.find_all("link")
     for tag in links:
         href = (tag.get("href") or "").strip()
+        href = href.split("?", 1)[0]  # 允许 ?v= 缓存版本号
         rel = (tag.get("rel") or [""])[0] if tag.get("rel") else ""
         if not href or href.startswith("data:"):
             continue
@@ -100,11 +105,13 @@ def test_index_references_only_local_existing_assets():
             target = STATIC_DIR / href[len("/static/"):]
         elif href.startswith("/"):
             target = STATIC_DIR / href.lstrip("/")
+        elif href.startswith("static/"):
+            target = STATIC_DIR / href[len("static/"):]
         else:
             target = STATIC_DIR / href
         assert target.is_file(), f"link[{rel}] 引用文件不存在: {href}"
-    styles = [t.get("href") for t in links if t.get("href") == "/static/styles.css"]
-    assert styles, "缺少 /static/styles.css 引用"
+    styles = [t.get("href") for t in links if (t.get("href") or "").endswith("styles.css")]
+    assert styles, "缺少 styles.css 引用"
 
     # 不应有外网 iframe / img / @import
     assert not soup.find_all("iframe"), "index.html 不应包含 iframe"
@@ -215,10 +222,20 @@ def test_app_js_payload_fields_match_schema():
     assert not re.search(r"\b(?:settings|s|state\.settings)\.api_key\b(?!_masked)", js), "前端读取了明文 api_key"
 
 
+def _strip_js_strings(js: str) -> str:
+    """去掉字符串字面量，避免把 i18n 键（'app.task.xxx'）误判成属性访问。"""
+    return re.sub(
+        r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|`(?:\\.|[^`\\])*`",
+        "''",
+        js,
+    )
+
+
 def test_app_js_consumed_fields_are_in_contract():
     js = APP_JS.read_text(encoding="utf-8")
+    code = _strip_js_strings(js)
 
-    task_props = set(re.findall(r"\btask\.([a-z_][a-z0-9_]*)", js))
+    task_props = set(re.findall(r"\btask\.([a-z_][a-z0-9_]*)", code))
     assert task_props, "未解析到 task.* 访问"
     assert task_props <= TASK_KEYS, f"前端访问了契约外的 task 字段: {sorted(task_props - TASK_KEYS)}"
     # 关键字段确实被使用
@@ -227,15 +244,15 @@ def test_app_js_consumed_fields_are_in_contract():
                 "progress", "message", "error", "mode", "status"):
         assert key in task_props, key
 
-    result_row_props = set(re.findall(r"\br\.([a-z_][a-z0-9_]*)", js))
+    result_row_props = set(re.findall(r"\br\.([a-z_][a-z0-9_]*)", code))
     assert result_row_props, "未解析到结果行 r.* 访问"
     assert result_row_props <= RESULT_KEYS, f"结果表访问了契约外字段: {sorted(result_row_props - RESULT_KEYS)}"
 
-    rec_props = set(re.findall(r"\brec\.([a-z_][a-z0-9_]*)", js))
+    rec_props = set(re.findall(r"\brec\.([a-z_][a-z0-9_]*)", code))
     allowed_rec = RESULT_KEYS | LOG_KEYS
     assert rec_props <= allowed_rec, f"详情/日志渲染访问了契约外字段: {sorted(rec_props - allowed_rec)}"
 
-    hdata_props = set(re.findall(r"\b(?:hdata|state\.health)\??\.([a-z_][a-z0-9_]*)", js))
+    hdata_props = set(re.findall(r"\b(?:hdata|state\.health)\??\.([a-z_][a-z0-9_]*)", code))
     assert hdata_props <= HEALTH_KEYS, f"health 字段不一致: {sorted(hdata_props - HEALTH_KEYS)}"
     for key in ("google_reachable", "google_proxy_reachable", "llm_configured", "llm_engine_label", "llm_model"):
         assert key in hdata_props, key

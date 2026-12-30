@@ -35,7 +35,9 @@ app/scraper/utils.py   scraper：URL/坐标/place_key/邮箱/社媒/城市等纯
 app/scraper/enrich.py  scraper：httpx 异步官网抓取与邮箱/社媒/meta 提取
 app/scraper/maps.py    scraper：Playwright 抓取 Google Maps
 tests/test_scraper*    scraper；tests/test_backend* backend；tests/ 其余归 qa
-app/static/            frontend：index.html / styles.css / app.js（无构建步骤、无外网 CDN）
+app/static/            frontend：index.html / styles.css / app.js / mail.js / auto_send.js / hooks.js（无构建步骤、无外网 CDN）
+app/static/i18n.js     frontend：多语言运行时（register / t / apply / init / setLang），勿改契约
+app/static/locales/    frontend：语言包 {语言}.{core,app,mail,autosend,hooks}.js，新增语言只加文件并被 index.html 引用
 ```
 被分配任务时只改自己负责的文件；需要别人改时在回报里说明。
 
@@ -83,8 +85,9 @@ class GoogleMapsScraper:
 ### ai / exporter / manager
 ```python
 # app/ai.py
-def analyze_company_heuristic(place: dict) -> dict
-async def analyze_company(place: dict, settings: dict) -> dict     # 内网免密预设或有 api_key 用 LLM，失败回退 heuristic
+def analyze_company_heuristic(place: dict, lang: str = "zh-CN") -> dict
+async def analyze_company(place: dict, settings: dict, lang: str = "zh-CN") -> dict   # 内网免密预设或有 api_key 用 LLM，失败回退 heuristic
+# lang 以 "en" 开头走英文提示词/英文本地规则，否则中文；默认参数保持旧行为
 async def test_llm(settings: dict) -> tuple[bool, str]
 # app/exporter.py
 export_csv(results: list[dict]) -> bytes      # utf-8-sig
@@ -103,8 +106,8 @@ class TaskManager:  # start()/stop()/submit(task_id)/cancel(task_id)
 ```
 GET  /                                  -> app/static/index.html
 GET  /api/health                        -> {app, version, google_reachable, google_proxy_reachable, llm_configured, llm_model, llm_engine_label}
-GET  /api/settings                      -> {base_url, model, api_key_masked, configured, engine_label}
-PUT  /api/settings   SettingsUpdate     -> 同上（同一服务 api_key 留空=保持原值；clear_key=true 清空；内网免密预设不保留旧密钥）
+GET  /api/settings                      -> {base_url, model, api_key_masked, configured, engine_label, ui_language}
+PUT  /api/settings   SettingsUpdate     -> 同上（同一服务 api_key 留空=保持原值；clear_key=true 清空；内网免密预设不保留旧密钥；ui_language 缺省=保持原值）
 POST /api/settings/test                 -> {ok, message, latency_ms}
 GET  /api/tasks                         -> {tasks: [Task]}
 POST /api/tasks      TaskCreate         -> Task（201）
@@ -131,6 +134,8 @@ SMTP 认证：固定只用一种机制（优先 PLAIN，其次 LOGIN），不用
 发送日志：每次发送（手动与自动发）都写任务日志——"发送邮件：收件人 ← 发件人（版本 vN）"、"发送成功/失败：…"、以及"SMTP 会话：…"（协议命令与服务器回应，`AUTH` 载荷打码、邮件正文不记录）。失败时同一段会话也随 502 的 detail 返回，前端直接显示在邮件工作台顶部。
 新安装默认设置：base_url `http://10.210.33.99:8000/v1`，model `deepseek-v4.1-flash`。仅该内网预设免密直连，不发送 Authorization，configured=true；其他预设无 Key 时用本地规则。保留旧显式配置，避免跨服务传递密钥。API Key 只保存在 `data/settings.json`，响应中打码。离线测试须模拟内网模型或显式选择本地规则。
 导入任务：`queries` 优先；否则 `keywords × locations` 组合为 `"{kw} in {loc}"`；无 locations 时直接用 keywords；无有效查询返回 400。
+任务语言：`TaskCreate.lang`（`""`=跟随全局界面语言，`"zh-CN"`/`"en-US"`）落到 `params.lang`，只决定该任务 AI 分析结论（industry/description/positioning/ai_opportunities）的语言；邮件方案/话术与规则预评仍是中文，不要按 lang 改它们的取值。
+多语种：`app/static/i18n.js` 提供 `I18N.t(key, vars)`；HTML 静态文案用 `data-i18n="键"`（元素不能带子节点，否则会被清空）与 `data-i18n-attr="placeholder:键"`；JS 里用 `tr('键')`。文案一律进 `app/static/locales/{语言}.*.js`，zh-CN 与 en-US 的键集合必须一致、不得有重复键。
 默认 live，空库启动不生成任务，首页优先展示真实任务；历史演示保留，但不自动打开。仅用户显式选择“运行离线演示”或提交 demo=true 时运行 demo，忽略输入，固定 12 家演示企业，模拟 5–10 秒进度。真实采集失败不得用演示数据填充。
 live 流程：搜索 → 逐条详情 → 入库去重 → 官网富化 → AI 分析；单关键词失败重试并继续；全部无结果则 failed 且提示网络/代理/限流原因。`/api/health` 并行短超时检测 Google Maps 页面，`google_reachable` 表示直连，`google_proxy_reachable` 仅表示通过后端本机 http://127.0.0.1:7890 的可达性，缓存约 60 秒。不检测任意用户代理，检测结果不阻止任务。
 

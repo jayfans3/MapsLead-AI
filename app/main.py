@@ -21,7 +21,9 @@ from .ai import engine_label, outreach_for, test_llm
 from .config import (
     APP_NAME,
     DEFAULT_SETTINGS,
+    DEFAULT_UI_LANGUAGE,
     STATIC_DIR,
+    UI_LANGUAGES,
     VERSION,
     internal_endpoint,
     llm_configured,
@@ -224,6 +226,7 @@ def _settings_payload() -> dict[str, Any]:
         "api_key_masked": mask_secret(api_key),
         "configured": llm_configured(s),
         "engine_label": engine_label(s),
+        "ui_language": s.get("ui_language") or DEFAULT_UI_LANGUAGE,
     }
 
 
@@ -280,6 +283,13 @@ def _effective_settings(body: SettingsUpdate | SettingsTest) -> dict[str, str]:
         new["api_key"] = ""
     elif body.api_key and body.api_key.strip():
         new["api_key"] = body.api_key.strip()
+    if isinstance(body, SettingsUpdate):
+        lang = (body.ui_language or "").strip()
+        if lang in UI_LANGUAGES:
+            new["ui_language"] = lang
+    else:
+        # 连接测试只用 LLM 相关参数，不携带界面语言。
+        new.pop("ui_language", None)
     return new
 
 
@@ -321,6 +331,7 @@ async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
             "max_results": 4,
             "enrich": True,
             "proxy": mask_proxy(raw_proxy) if raw_proxy else None,
+            "lang": body.lang,
         }
         task = db.create_task(title, mode, params, total_queries=len(queries), status="queued")
         db.add_log(task["id"], f"离线演示任务已创建（{len(queries)} 个搜索词 × 4 家虚构企业）")
@@ -348,6 +359,7 @@ async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
         "concurrency": body.concurrency,
         "hl": body.hl,
         "gl": body.gl,
+        "lang": body.lang,
         "proxy": mask_proxy(raw_proxy) if raw_proxy else None,
     }
     task = db.create_task(title, "live", params, total_queries=len(queries), status="queued")

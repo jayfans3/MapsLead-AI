@@ -1,13 +1,24 @@
 'use strict';
 
 window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLogs }) {
+  const tr = (key, vars) => window.I18N.t(key, vars);
   const dialog = $('mailTask');
   const ui = key => $('mt' + key);
   const fields = ['recipient', 'subject', 'body', 'solution', 'pitch', 'example'];
   const input = key => ui(key[0].toUpperCase() + key.slice(1));
   const weights = { 匹配度: 25, 可实施性: 20, 商业价值: 20, 案例: 15, 话术: 10, 邀约: 10 };
-  const statuses = { new: '未生成', draft: '待审核', approved: '已批准' };
-  const feedback = Object.fromEntries([...ui('Feedback').options].map(o => [o.value, o.text]));
+  // 后端契约：weights 的中文键是 scores 的 key，不可翻译；仅显示层用 SCORE_LABELS 映射到 i18n 键。
+  const SCORE_LABELS = {
+    '匹配度': 'app.mail.score.match',
+    '可实施性': 'app.mail.score.feasibility',
+    '商业价值': 'app.mail.score.value',
+    '案例': 'app.mail.score.example',
+    '话术': 'app.mail.score.pitch',
+    '邀约': 'app.mail.score.invite',
+  };
+  const statuses = { new: 'app.mail.status.new', draft: 'app.mail.status.draft', approved: 'app.mail.status.approved' };
+  // 反馈文案来自筛选下拉的 option 文本（由 index.html 语言包维护），每次读取以跟随语言切换。
+  const feedback = () => Object.fromEntries([...ui('Feedback').options].map(o => [o.value, o.text]));
   const selected = new Set();
   let task, path, row, incoming, busy, stale;
   let items = [], filtered = [];
@@ -23,7 +34,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     busy = true;
     ui('Content').inert = true;
     dialog.setAttribute('aria-busy', 'true');
-    message('正在处理…');
+    message(tr('app.mail.busy'));
     try {
       const result = await work();
       message(result);
@@ -31,8 +42,8 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
       if (e.status === 409 && row) {
         stale = true;
         controls();
-        message('此版本已失效。请复制未保存内容，返回列表刷新名单后重新审核。', true);
-      } else message(e.message || '操作失败，请重试', true);
+        message(tr('app.mail.stale.notice'), true);
+      } else message(e.message || tr('app.mail.action.failed'), true);
     } finally {
       busy = false;
       ui('Content').inert = false;
@@ -52,7 +63,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
 
   function list() {
     row = null;
-    view('List', `Mail Task · ${task.title}`);
+    view('List', `${tr('app.mail.heading')} · ${task.title}`);
     renderRows();
   }
 
@@ -77,7 +88,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     const previous = ui('Sender').value;
     const options = [h('option', {
       value: '',
-      text: accounts.length ? '选择发件账号…' : '尚未配置发件邮箱（请在设置中添加）',
+      text: accounts.length ? tr('app.mail.sender.placeholder') : tr('app.mail.sender.empty'),
     })];
     for (const account of accounts) {
       options.push(h('option', {
@@ -97,7 +108,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
   const senderAccount = () => accounts.find(account => account.id === ui('Sender').value) || null;
 
   function count() {
-    ui('Count').textContent = `匹配 ${filtered.length} / ${items.length} 家 · 已选 ${selected.size}`;
+    ui('Count').textContent = tr('app.mail.count', { matched: filtered.length, total: items.length, selected: selected.size });
     ui('Generate').disabled = !selected.size;
     ui('All').disabled = !filtered.length;
     ui('All').checked = selected.size > 0 && selected.size === Math.min(50, filtered.length);
@@ -115,11 +126,11 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
       (!status || status === (c.mail?.status || 'new')));
     const rows = document.createDocumentFragment();
     for (const c of filtered) {
-      const box = h('input', { type: 'checkbox', value: c.id, 'aria-label': `选择 ${c.name}` });
+      const box = h('input', { type: 'checkbox', value: c.id, 'aria-label': tr('app.mail.select.aria', { name: c.name }) });
       box.onchange = () => {
         if (box.checked && selected.size >= 50) {
           box.checked = false;
-          return message('每次最多生成 50 家', true);
+          return message(tr('app.mail.limit.50'), true);
         }
         if (box.checked) selected.add(c.id);
         else selected.delete(c.id);
@@ -127,13 +138,15 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
       };
       const label = h('label', {}, box, h('span', {}, h('strong', { text: c.name }),
         h('small', { text: [c.industry, c.address].filter(Boolean).join(' · ') }),
-        h('small', { text: `评分 ${c.rating ?? '—'}（${c.reviews ?? '—'} 条评论） · ${c.emails.join('、') || '无邮箱'}` })));
-      const state = c.mail ? `${statuses[c.mail.status]} · 预评 ${c.mail.score} · ${feedback[c.mail.feedback]}` : statuses.new;
-      const button = h('button', { class: 'btn btn-outline btn-sm', text: c.mail ? '查看与审核' : '生成并审核' });
+        h('small', { text: `${tr('app.mail.rating', { rating: c.rating ?? '—', reviews: c.reviews ?? '—' })} · ${c.emails.join('、') || tr('app.mail.no.email')}` })));
+      const state = c.mail
+        ? `${tr(statuses[c.mail.status])} · ${tr('app.mail.score.brief', { score: c.mail.score })} · ${feedback()[c.mail.feedback]}`
+        : tr(statuses.new);
+      const button = h('button', { class: 'btn btn-outline btn-sm', text: c.mail ? tr('app.mail.action.review') : tr('app.mail.action.generate') });
       button.onclick = () => run(() => review(c));
       rows.append(h('div', { class: 'mt-row' }, label, h('small', { text: state }), button));
     }
-    ui('Rows').replaceChildren(filtered.length ? rows : items.length ? '没有匹配的企业，请调整筛选条件。' : '任务暂无企业，可稍后刷新名单。');
+    ui('Rows').replaceChildren(filtered.length ? rows : items.length ? tr('app.mail.empty.filter') : tr('app.mail.empty.task'));
     count();
   }
 
@@ -145,10 +158,10 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
   }
 
   async function review(c, draft, edited) {
-    if (!c) throw new Error('未找到该企业，请刷新名单');
+    if (!c) throw new Error(tr('app.mail.error.notfound'));
     const existed = !!c.mail;
     if (!existed) await generate([c.id]);
-    if (!c.mail) throw new Error('未生成稿件，请重试');
+    if (!c.mail) throw new Error(tr('app.mail.error.nodraft'));
     row = c;
     stale = false;
     view('Editor', c.name);
@@ -161,7 +174,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     // Only stage changes on a first visit. Even then, saving requires an explicit edit.
     if (incoming && !existed && edited && c.mail.status === 'draft' && c.mail.version === 1) {
       importDraft();
-      return '已载入详情中的修改，请保存并预评。';
+      return tr('app.mail.import.done');
     }
     if (incoming && edited) ui('Incoming').open = true;
   }
@@ -207,27 +220,27 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     const sender = senderAccount();
     ui('Send').disabled = stale || dirty || !approved || invalid || demo(row) || !sender;
     ui('Notice').textContent = [
-      demo(row) ? '演示企业禁止外发。' : '',
-      stale ? '版本已失效。' : dirty ? '修改未保存，预评分对应上次保存版本。' : !approved ? '待人工审核。' : '',
-      invalid ? '请填写全部内容和一个有效邮箱。' : !dirty && !link(m) ? '邮件较长或含特殊字符，本机邮箱打不开时可复制或直接发送。' : '',
-      !accounts.length ? '尚未配置发件邮箱，请在设置中添加邮箱账号。' : '',
-      !sender && accounts.length ? '请选择用于本次发送的发件账号。' : '',
-      m.sent_from ? `本版本已由 ${m.sent_from} 发送过（${m.sent_at || '时间未知'}），再次发送会再发一封。` : '',
-      feedbackChanged() ? '反馈尚未登记，请先登记或还原反馈再改稿。' : '',
+      demo(row) ? tr('app.mail.notice.demo') : '',
+      stale ? tr('app.mail.notice.stale') : dirty ? tr('app.mail.notice.dirty') : !approved ? tr('app.mail.notice.pending') : '',
+      invalid ? tr('app.mail.notice.invalid') : !dirty && !link(m) ? tr('app.mail.notice.longmail') : '',
+      !accounts.length ? tr('app.mail.notice.noaccount') : '',
+      !sender && accounts.length ? tr('app.mail.notice.nosender') : '',
+      m.sent_from ? tr('app.mail.notice.sent', { sender: m.sent_from, time: m.sent_at || tr('app.mail.time.unknown') }) : '',
+      feedbackChanged() ? tr('app.mail.notice.feedback') : '',
     ].join('');
   }
 
   function renderEditor() {
     const m = row.mail;
     ui('Company').replaceChildren(
-      h('strong', { text: `${demo(row) ? '演示 · ' : ''}${statuses[m.status]} · v${m.version} · ${row.industry}` }),
+      h('strong', { text: `${demo(row) ? tr('app.mail.demo.prefix') : ''}${tr(statuses[m.status])} · v${m.version} · ${row.industry}` }),
       h('p', { text: [row.address, ...row.ai_opportunities].filter(Boolean).join(' · ') }));
     fill(Object.fromEntries(fields.map(k => [k, m[k]])));
     ui('HookUrl').value = row.hook_url || '';
     ui('CopyHook').disabled = !row.hook_url;
     ui('Score').replaceChildren(
-      h('strong', { text: `规则预评 ${m.score} / 100 · 非真实成效` }),
-      h('div', {}, Object.entries(weights).map(([key, max]) => h('span', { text: `${key} ${m.scores[key]}/${max}` }))),
+      h('strong', { text: tr('app.mail.score.title', { score: m.score }) }),
+      h('div', {}, Object.entries(weights).map(([key, max]) => h('span', { text: `${tr(SCORE_LABELS[key] || key)} ${m.scores[key]}/${max}` }))),
       h('ul', {}, m.suggestions.map(text => h('li', { text }))));
     ui('Feedback').value = m.feedback;
     ui('Note').value = m.note;
@@ -238,7 +251,12 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     const m = await post(`${path}/${row.id}`, { version: row.mail.version, action, ...extra });
     row.mail = m;
     renderEditor();
-    return { edit: '已保存并重新预评', optimize: '已优化，请重新核对', approve: '当前版本已批准', feedback: '已登记反馈' }[action];
+    return {
+      edit: tr('app.mail.update.edit'),
+      optimize: tr('app.mail.update.optimize'),
+      approve: tr('app.mail.update.approve'),
+      feedback: tr('app.mail.update.feedback'),
+    }[action];
   }
 
   async function openMailbox() {
@@ -252,17 +270,17 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
       throw Object.assign(new Error(), { status: 409 });
     }
     const url = link(m);
-    if (!url || changed() || current()?.id !== task.id || !dialog.open) return '请重新选择任务并核对邮件。';
+    if (!url || changed() || current()?.id !== task.id || !dialog.open) return tr('app.mail.reselect');
     window.location.href = url;
-    return '已请求打开邮箱，未自动发送。请在客户端手动确认。';
+    return tr('app.mail.opened');
   }
 
   async function sendMail() {
     controls();
     if (ui('Send').disabled) return;
     const account = senderAccount();
-    if (!account) throw new Error('请先选择发件账号');
-    if (current()?.id !== task.id || !dialog.open) throw new Error('请重新选择任务并核对邮件。');
+    if (!account) throw new Error(tr('app.mail.sender.missing'));
+    if (current()?.id !== task.id || !dialog.open) throw new Error(tr('app.mail.reselect'));
     // 后端会校验版本、审核状态与演示限制；过期返回 409。
     try {
       const mail = await post(`${path}/${row.id}/send`, {
@@ -274,8 +292,8 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
       // 发送日志写进任务日志面板，这里刷新一次让用户马上看到。
       refreshLogs?.();
       const session = String(mail.send_log || '').split('\n').filter(Boolean).slice(-12).join('\n');
-      return `已用 ${account.name || account.email} 发送，请在客户邮箱确认回信并登记反馈。`
-        + (session ? `\n\nSMTP 会话：\n${session}` : '');
+      return tr('app.mail.sent.ok', { account: account.name || account.email })
+        + (session ? `\n\n${tr('app.mail.smtp.session')}\n${session}` : '');
     } catch (e) {
       refreshLogs?.();
       throw e;
@@ -293,30 +311,46 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
       try {
         if (!document.execCommand('copy')) throw new Error();
       } catch {
-        return message('剪贴板受限，请手动选择复制', true);
+        return message(tr('app.mail.copy.restricted'), true);
       } finally { buffer.remove(); }
     }
-    message('已复制到剪贴板');
+    message(tr('app.mail.copy.done'));
   }
 
   async function library() {
     const data = await apiFetch('/api/mail/library');
-    view('Shelf', '优选话术库');
-    ui('Shelf').replaceChildren(h('p', { text: '仅收录已批准的正式稿件：正向回复、已预约或规则预评 ≥ 85。负向回复即使高分也不收录。人工反馈优先，预评不代表客户回复。' }));
+    view('Shelf', tr('app.mail.library.title'));
+    ui('Shelf').replaceChildren(h('p', { text: tr('app.mail.library.note') }));
     const entries = data.items.filter(m => m.feedback !== 'negative');
-    if (!entries.length) ui('Shelf').append('暂无符合条件的稿件。');
+    if (!entries.length) ui('Shelf').append(tr('app.mail.library.empty'));
     for (const m of entries) {
-      const entry = h('details', {}, h('summary', { text: `${m.name} · v${m.version} · ${m.industry} · 人工登记：${feedback[m.feedback]} · 预评 ${m.score}/100` }));
-      for (const [label, text] of [['方案', m.solution], ['话术', m.pitch], ['模拟案例', m.example], ['邮件', mailText(m)]]) {
-        entry.append(h('button', { class: 'btn btn-outline btn-sm', text: `复制${label}`, on: { click: () => copy(text) } }),
-          h('p', { text }));
+      const entry = h('details', {}, h('summary', {
+        text: tr('app.mail.library.summary', {
+          name: m.name,
+          version: m.version,
+          industry: m.industry,
+          feedback: feedback()[m.feedback] || '',
+          score: m.score,
+        }),
+      }));
+      for (const [labelKey, text] of [
+        ['app.mail.field.solution', m.solution],
+        ['app.mail.field.pitch', m.pitch],
+        ['app.mail.field.example', m.example],
+        ['app.mail.field.mail', mailText(m)],
+      ]) {
+        entry.append(h('button', {
+          class: 'btn btn-outline btn-sm',
+          text: tr('app.mail.copy.item', { label: tr(labelKey) }),
+          on: { click: () => copy(text) },
+        }), h('p', { text }));
       }
       ui('Shelf').append(entry);
     }
   }
 
   function leave() {
-    return !busy && (!row || (!changed() && !feedbackChanged()) || confirm('放弃未保存的修改或反馈？'));
+    return !busy && (!row || (!changed() && !feedbackChanged()) || confirm(tr('app.mail.confirm.discard')));
   }
   dialog.oncancel = e => { if (!leave()) e.preventDefault(); };
   ui('Close').onclick = () => { if (leave()) dialog.close(); };
@@ -343,7 +377,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     ui('Status').value = '';
     renderRows();
     if (ids.length === 1) await review(items.find(c => c.id === ids[0]));
-    return `已准备 ${ids.length} 份稿件，已有内容保持不变。`;
+    return tr('app.mail.generate.done', { n: ids.length });
   });
   ui('Import').onclick = importDraft;
   ui('Editor').oninput = () => {
