@@ -2508,6 +2508,7 @@
     window.initHooks?.({
       $, h, apiFetch, toast,
       openTask: function (id) { selectTask(id, { force: true }); },
+    window.initQuota?.({ $, h, apiFetch, toast });
     });
     setLogsCollapsed(false);
     updateQueryPreview();

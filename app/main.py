@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import db, quota
 from .ai import engine_label, outreach_for, test_llm
 from .config import (
     APP_NAME,
@@ -37,6 +37,7 @@ from .mail import router as mail_router
 from .auto_send import AutoSendScheduler, router as auto_send_router
 from .keywords import router as keywords_router
 from .hooks import router as hooks_router
+from .quota import router as quota_router
 from .schemas import SettingsTest, SettingsUpdate, TaskCreate
 
 logger = logging.getLogger("mapslead.main")
@@ -153,6 +154,7 @@ app.include_router(mail_router)
 app.include_router(auto_send_router)
 app.include_router(keywords_router)
 app.include_router(hooks_router)
+app.include_router(quota_router)
 
 # Windows registry may map .js to text/plain; force correct MIME types before StaticFiles mounts.
 mimetypes.add_type("text/javascript", ".js")
@@ -333,6 +335,9 @@ async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
             status_code=400,
             detail="没有有效的搜索词：请填写搜索词（queries），或填写关键词与地区（keywords / locations）。",
         )
+    gate = quota.paywall(demo=False)
+    if not gate["allowed"]:
+        raise HTTPException(status_code=402, detail=gate["detail"])
     if len(queries) == 1:
         title = queries[0]
     else:

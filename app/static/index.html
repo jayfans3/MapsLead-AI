@@ -13,6 +13,7 @@
   <script src="static/hooks.js" defer></script>
   <script src="static/app.js" defer onerror="this.onerror=null;var s=document.createElement('script');s.src='app.js';s.defer=true;document.body.appendChild(s);"></script>
 </head>
+  <script src="static/quota.js" defer></script>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
 
@@ -144,6 +145,45 @@
 
       <!-- 自动发 · 行业指标 Grid -->
       <section class="panel as-panel" id="autoSendPanel" aria-labelledby="asHeading">
+      <!-- 用量与配额 · 概览统计卡片 / 计费周期 / 审计事件 -->
+      <section class="panel quota-panel" id="quotaPanel" aria-labelledby="quotaHeading">
+        <div class="panel-head panel-head-row">
+          <div>
+            <h2 id="quotaHeading" class="panel-title">用量与配额 <span class="quota-tag" id="quotaGateTag">加载中…</span></h2>
+            <p class="panel-desc">统计来自任务、线索与自动发真实记录；周期任务额度可按需启用，离线演示永久豁免。</p>
+          </div>
+          <div class="as-head-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="quotaRefresh">刷新</button>
+            <button type="button" class="btn btn-outline btn-sm" id="quotaReset">重置额度</button>
+          </div>
+        </div>
+        <div class="quota-cards" id="quotaCards"></div>
+        <div class="quota-config">
+          <label class="checkbox-label" for="quotaEnabled"><input type="checkbox" id="quotaEnabled"><span>启用任务配额</span></label>
+          <label class="quota-field" for="quotaTotal">周期任务额度
+            <input type="number" id="quotaTotal" min="0" max="1000000" step="1" value="0">
+          </label>
+          <label class="quota-field" for="quotaSubType">计费周期
+            <select id="quotaSubType">
+              <option value="MONTHLY">自然月</option>
+              <option value="QUARTERLY">自然季</option>
+              <option value="YEARLY">自然年</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-primary btn-sm" id="quotaSave">保存策略</button>
+          <span class="quota-period" id="quotaPeriod">—</span>
+        </div>
+        <div class="quota-bar-row" id="quotaBarRow" hidden>
+          <span id="quotaBarLabel">—</span>
+          <div class="quota-bar"><i id="quotaBarFill"></i></div>
+          <span id="quotaBarRemain">—</span>
+        </div>
+        <details class="quota-events-wrap">
+          <summary>审计事件 <span class="count-badge" id="quotaEventCount">0</span></summary>
+          <div class="quota-events" id="quotaEvents"></div>
+        </details>
+      </section>
+
         <div class="panel-head panel-head-row">
           <div>
             <h2 id="asHeading" class="panel-title">自动发 · 行业指标 Grid <span class="count-badge" id="asCount">0</span></h2>

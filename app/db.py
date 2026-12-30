@@ -186,6 +186,22 @@ def init_db() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_mail_hook_events_seen ON mail_hook_events(seen, id);
             CREATE INDEX IF NOT EXISTS idx_mail_hook_events_task ON mail_hook_events(task_id, id);
+            CREATE TABLE IF NOT EXISTS quota_policy (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+                quota_total INTEGER NOT NULL DEFAULT 0,
+                sub_type TEXT NOT NULL DEFAULT 'MONTHLY',
+                period_start TEXT NOT NULL,
+                period_end TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS quota_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_quota_events_created ON quota_events(id);
             """
         )
 
