@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import mimetypes
+import os
 import re
 import time
 from contextlib import asynccontextmanager
@@ -13,10 +14,10 @@ from typing import Any
 import httpx
 from bs4 import BeautifulSoup
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import db
+from . import bridge, db, quota
 from .ai import engine_label, outreach_for, test_llm
 from .config import (
     APP_NAME,
@@ -39,6 +40,7 @@ from .mail import router as mail_router
 from .auto_send import AutoSendScheduler, router as auto_send_router
 from .keywords import router as keywords_router
 from .hooks import router as hooks_router
+from .quota import router as quota_router
 from .schemas import SettingsTest, SettingsUpdate, TaskCreate
 
 logger = logging.getLogger("mapslead.main")
@@ -151,10 +153,27 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title=APP_NAME, version=VERSION, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def subscriber_task_scope(request: Request, call_next):
+    """Keep task-scoped APIs (including mail drafts) inside the subscriber's own tasks."""
+    ident = bridge.identity_from_request(request)
+    if ident["mode"] == "subscriber":
+        match = re.search(r"/api/tasks/([^/]+)", request.url.path)
+        if match:
+            task = db.get_task(match.group(1))
+            if not task or str(task.get("owner_id") or "") != str(ident["uid"]):
+                return JSONResponse({"detail": "任务不存在"}, status_code=404)
+    return await call_next(request)
+
+
 app.include_router(mail_router)
 app.include_router(auto_send_router)
 app.include_router(keywords_router)
 app.include_router(hooks_router)
+app.include_router(quota_router)
+app.include_router(bridge.router)
 
 # Windows registry may map .js to text/plain; force correct MIME types before StaticFiles mounts.
 mimetypes.add_type("text/javascript", ".js")
@@ -210,10 +229,14 @@ def _public_task(task: dict | None) -> dict | None:
     return t
 
 
-def _get_task_or_404(task_id: str) -> dict:
+def _get_task_or_404(task_id: str, request: Request | None = None) -> dict:
     task = db.get_task(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="任务不存在")
+    if request is not None:
+        ident = bridge.identity_from_request(request)
+        if ident["mode"] == "subscriber" and str(task.get("owner_id") or "") != str(ident["uid"]):
+            raise HTTPException(status_code=404, detail="任务不存在")
     return task
 
 
@@ -233,7 +256,28 @@ def _settings_payload() -> dict[str, Any]:
 # ---------------------------------------------------------------- pages
 
 @app.get("/", include_in_schema=False)
-async def index() -> Response:
+async def index(request: Request) -> Response:
+    raw_token = request.query_params.get("token") or ""
+    if raw_token:
+        try:
+            bridge.verify_token(raw_token)
+        except ValueError:
+            return HTMLResponse(
+                "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Workspace access</title></head>"
+                "<body style=\"font-family:system-ui;padding:40px\"><h1>Workspace link expired</h1>"
+                "<p>Please sign in on SOONZEN and open your workspace again.</p>"
+                "<p><a href=\"https://www.soonzen.com/dashboard/\">Open Dashboard</a></p></body></html>",
+                status_code=401,
+            )
+        resp = RedirectResponse(url=os.getenv("PUBLIC_BASE_URL", "/google").rstrip("/") + "/", status_code=302)
+        bridge.set_session_cookie(resp, raw_token)
+        return resp
+    ident = bridge.identity_from_request(request)
+    if ident["mode"] == "anonymous" and os.getenv("MAPLEAD_REQUIRE_WP_TOKEN", "0") == "1":
+        return RedirectResponse(
+            url=os.getenv("MAPLEAD_LOGIN_URL", "https://www.soonzen.com/dashboard/"),
+            status_code=302,
+        )
     index_file = Path(STATIC_DIR) / "index.html"
     if index_file.exists():
         return FileResponse(str(index_file))
@@ -312,14 +356,18 @@ async def api_test_settings(body: SettingsTest | None = Body(default=None)) -> d
 # ---------------------------------------------------------------- tasks
 
 @app.get("/api/tasks")
-async def api_list_tasks() -> dict[str, Any]:
-    tasks = [_public_task(t) for t in db.list_tasks(100)]
+async def api_list_tasks(request: Request) -> dict[str, Any]:
+    ident = bridge.identity_from_request(request)
+    owner = str(ident["uid"]) if ident["mode"] == "subscriber" else None
+    tasks = [_public_task(t) for t in db.list_tasks(100, owner_id=owner)]
     return {"tasks": tasks}
 
 
 @app.post("/api/tasks", status_code=201)
 async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
     manager = _manager(request)
+    ident = bridge.identity_from_request(request)
+    owner = str(ident["uid"]) if ident["mode"] == "subscriber" else ""
     raw_proxy = body.proxy
     if body.demo:
         queries = demo_queries()
@@ -333,7 +381,7 @@ async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
             "proxy": mask_proxy(raw_proxy) if raw_proxy else None,
             "lang": body.lang,
         }
-        task = db.create_task(title, mode, params, total_queries=len(queries), status="queued")
+        task = db.create_task(title, mode, params, total_queries=len(queries), status="queued", owner_id=owner)
         db.add_log(task["id"], f"离线演示任务已创建（{len(queries)} 个搜索词 × 4 家虚构企业）")
         await manager.submit(task["id"], proxy=None)
         return _public_task(db.get_task(task["id"]))  # type: ignore[return-value]
@@ -344,6 +392,10 @@ async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
             status_code=400,
             detail="没有有效的搜索词：请填写搜索词（queries），或填写关键词与地区（keywords / locations）。",
         )
+    if ident["mode"] == "subscriber":
+        gate = bridge.quota_gate(ident["uid"], demo=False)
+        if not gate["allowed"]:
+            raise HTTPException(status_code=402, detail=gate["detail"])
     if len(queries) == 1:
         title = queries[0]
     else:
@@ -362,21 +414,21 @@ async def api_create_task(body: TaskCreate, request: Request) -> dict[str, Any]:
         "lang": body.lang,
         "proxy": mask_proxy(raw_proxy) if raw_proxy else None,
     }
-    task = db.create_task(title, "live", params, total_queries=len(queries), status="queued")
+    task = db.create_task(title, "live", params, total_queries=len(queries), status="queued", owner_id=owner)
     db.add_log(task["id"], f"真实抓取任务已创建：{len(queries)} 个搜索词，每词最多 {body.max_results} 条")
     await manager.submit(task["id"], proxy=raw_proxy)
     return _public_task(db.get_task(task["id"]))  # type: ignore[return-value]
 
 
 @app.get("/api/tasks/{task_id}")
-async def api_get_task(task_id: str) -> dict[str, Any]:
-    task = _get_task_or_404(task_id)
+async def api_get_task(task_id: str, request: Request) -> dict[str, Any]:
+    task = _get_task_or_404(task_id, request)
     return _public_task(task)  # type: ignore[return-value]
 
 
 @app.post("/api/tasks/{task_id}/cancel")
 async def api_cancel_task(task_id: str, request: Request) -> dict[str, Any]:
-    _get_task_or_404(task_id)
+    _get_task_or_404(task_id, request)
     manager = _manager(request)
     task = await manager.cancel(task_id)
     if not task:
@@ -386,7 +438,7 @@ async def api_cancel_task(task_id: str, request: Request) -> dict[str, Any]:
 
 @app.delete("/api/tasks/{task_id}")
 async def api_delete_task(task_id: str, request: Request) -> dict[str, Any]:
-    task = _get_task_or_404(task_id)
+    task = _get_task_or_404(task_id, request)
     if task.get("status") in ("queued", "running"):
         raise HTTPException(status_code=409, detail="任务正在排队或执行中，请先取消后再删除。")
     db.delete_task(task_id)
@@ -399,20 +451,21 @@ async def api_delete_task(task_id: str, request: Request) -> dict[str, Any]:
 
 @app.get("/api/tasks/{task_id}/logs")
 async def api_task_logs(
-    task_id: str, limit: int = Query(300, ge=1, le=2000)
+    task_id: str, request: Request, limit: int = Query(300, ge=1, le=2000)
 ) -> dict[str, Any]:
-    _get_task_or_404(task_id)
+    _get_task_or_404(task_id, request)
     return {"logs": db.get_logs(task_id, limit)}
 
 
 @app.get("/api/tasks/{task_id}/results")
 async def api_task_results(
     task_id: str,
+    request: Request,
     q: str = Query(""),
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
-    _get_task_or_404(task_id)
+    _get_task_or_404(task_id, request)
     items, total = db.page_results(task_id, q=q, limit=limit, offset=offset)
     for item in items:
         extra = item["extra"]
@@ -428,8 +481,8 @@ EXPORT_FORMATS = {
 
 
 @app.get("/api/tasks/{task_id}/export")
-async def api_task_export(task_id: str, format: str = Query("csv")) -> Response:
-    _get_task_or_404(task_id)
+async def api_task_export(task_id: str, request: Request, format: str = Query("csv")) -> Response:
+    _get_task_or_404(task_id, request)
     fmt = (format or "").strip().lower()
     if fmt not in EXPORT_FORMATS:
         raise HTTPException(status_code=400, detail="不支持的导出格式，仅支持 csv、xlsx、json。")

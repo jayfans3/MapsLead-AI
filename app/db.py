@@ -13,7 +13,7 @@ from .config import DATA_DIR, DB_PATH
 TASK_FIELDS = {
     "title", "mode", "status", "params", "progress", "message", "error",
     "total_queries", "done_queries", "places_found", "enriched_count",
-    "ai_done_count", "created_at", "started_at", "finished_at",
+    "ai_done_count", "created_at", "started_at", "finished_at", "owner_id",
 }
 
 RESULT_FIELDS = {
@@ -83,7 +83,8 @@ def init_db() -> None:
                 ai_done_count INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 started_at TEXT,
-                finished_at TEXT
+                finished_at TEXT,
+                owner_id TEXT NOT NULL DEFAULT ''
             );
             CREATE TABLE IF NOT EXISTS results (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -186,8 +187,28 @@ def init_db() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_mail_hook_events_seen ON mail_hook_events(seen, id);
             CREATE INDEX IF NOT EXISTS idx_mail_hook_events_task ON mail_hook_events(task_id, id);
+            CREATE TABLE IF NOT EXISTS quota_policy (
+                id INTEGER PRIMARY KEY CHECK(id = 1),
+                enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0, 1)),
+                quota_total INTEGER NOT NULL DEFAULT 0,
+                sub_type TEXT NOT NULL DEFAULT 'MONTHLY',
+                period_start TEXT NOT NULL,
+                period_end TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS quota_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                detail TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_quota_events_created ON quota_events(id);
             """
         )
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()}
+        if "owner_id" not in cols:
+            conn.execute("ALTER TABLE tasks ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_id, created_at)")
 
 
 # ---------------------------------------------------------------- tasks
@@ -201,14 +222,15 @@ def _task_row(row: sqlite3.Row) -> dict[str, Any]:
     return d
 
 
-def create_task(title: str, mode: str, params: dict, total_queries: int, status: str = "queued") -> dict:
+def create_task(title: str, mode: str, params: dict, total_queries: int,
+                status: str = "queued", owner_id: str = "") -> dict:
     tid = secrets.token_hex(4)
     now = now_iso()
     with _db() as conn:
         conn.execute(
             """INSERT INTO tasks (id, title, mode, status, params, progress, message, total_queries,
-                                  created_at, started_at, finished_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                  created_at, started_at, finished_at, owner_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 tid, title[:200], mode, status, json.dumps(params, ensure_ascii=False),
                 100 if status == "completed" else 0,
@@ -216,6 +238,7 @@ def create_task(title: str, mode: str, params: dict, total_queries: int, status:
                 total_queries, now,
                 now if status in ("running", "completed") else None,
                 now if status == "completed" else None,
+                str(owner_id or ""),
             ),
         )
     return get_task(tid)  # type: ignore[return-value]
@@ -249,14 +272,22 @@ def get_task(task_id: str) -> dict | None:
     return _task_row(row) if row else None
 
 
-def list_tasks(limit: int = 100) -> list[dict]:
+def list_tasks(limit: int = 100, owner_id: str | None = None) -> list[dict]:
     with _db() as conn:
-        rows = conn.execute(
-            """SELECT t.*, (SELECT COUNT(*) FROM results r WHERE r.task_id = t.id) AS results_count,
-                      (SELECT COUNT(*) FROM results r WHERE r.task_id = t.id AND r.emails NOT IN ('', '[]', 'null')) AS email_count
-               FROM tasks t ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?""",
-            (limit,),
-        ).fetchall()
+        if owner_id is not None:
+            rows = conn.execute(
+                """SELECT t.*, (SELECT COUNT(*) FROM results r WHERE r.task_id = t.id) AS results_count,
+                          (SELECT COUNT(*) FROM results r WHERE r.task_id = t.id AND r.emails NOT IN ('', '[]', 'null')) AS email_count
+                   FROM tasks t WHERE t.owner_id = ? ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?""",
+                (owner_id, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """SELECT t.*, (SELECT COUNT(*) FROM results r WHERE r.task_id = t.id) AS results_count,
+                          (SELECT COUNT(*) FROM results r WHERE r.task_id = t.id AND r.emails NOT IN ('', '[]', 'null')) AS email_count
+                   FROM tasks t ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?""",
+                (limit,),
+            ).fetchall()
     return [_task_row(r) for r in rows]
 
 
