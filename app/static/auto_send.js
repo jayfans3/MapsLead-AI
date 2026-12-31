@@ -5,6 +5,7 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
   const tr = (key, vars) => window.I18N.t(key, vars);
   const API = '/api/auto-send/rules';
   const KW_API = '/api/auto-send/keywords';
+  const CAL_API = '/api/auto-send/calendar';
   const panel = $('autoSendPanel');
   const grid = $('asGrid');
   const messageEl = $('asMessage');
@@ -139,6 +140,7 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     try {
       const text = await work();
       await load(true);
+      await refreshCalendar();
       message(text || okText || '');
       if (okText) notify(okText);
     } catch (e) {
@@ -215,6 +217,78 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     grid.replaceChildren(...items.map(cell));
   }
 
+  // ------------------------------------------------------------ 发送日历
+  function calChip(text) {
+    return h('span', { class: 'cal-chip', text: text });
+  }
+  // 文案里带 {n} 占位就替换占位，否则把数值拼在文案后面。
+  function calChipValue(label, value) {
+    const text = /\{/.test(label)
+      ? label.replace(/\{n\}/g, String(value))
+      : `${label} ${value}`;
+    return h('span', { class: 'cal-chip', text });
+  }
+  function windowLabel(win) {
+    if (win === 'na') return tr('app.autosend.calendar.window.na');
+    if (win === 'cn') return tr('app.autosend.calendar.window.cn');
+    return tr('app.autosend.calendar.window.any');
+  }
+
+  function calRule(r) {
+    const limit = Number(r.daily_limit || 0);
+    const sent = Number(r.sent || 0);
+    const times = Array.isArray(r.planned) ? r.planned : [];
+    return h('div', { class: 'cal-rule' },
+      h('strong', { class: 'cal-rule__name', text: r.industry || '' }),
+      h('div', { class: 'cal-rule__meta' },
+        calChip(`${windowLabel(r.send_window)} · ${r.timezone || ''}`),
+        calChipValue(tr('app.autosend.calendar.sent'), sent),
+        // 上限：daily_limit = 0 表示不限
+        limit > 0
+          ? calChipValue(tr('app.autosend.calendar.limit'), limit)
+          : calChip(tr('app.autosend.calendar.unlimited')),
+        // 剩余额度只在设了上限时才有意义
+        limit > 0
+          ? calChipValue(tr('app.autosend.calendar.remaining'), Number(r.remaining || 0))
+          : null),
+      h('div', { class: 'cal-rule__times' },
+        calChip(tr('app.autosend.calendar.planned')),
+        ...(times.length ? times.map(time => calChip(time)) : [calChip('—')])));
+  }
+
+  function calDay(day) {
+    const rules = Array.isArray(day.rules) ? day.rules : [];
+    return h('div', { class: `cal-day${day.is_today ? ' cal-day--today' : ''}` },
+      h('div', { class: 'cal-day__date' },
+        h('span', { text: day.date || '' }),
+        day.is_today ? calChip(tr('app.autosend.calendar.today')) : null),
+      h('div', { class: 'cal-day__sent',
+                 text: `${tr('app.autosend.calendar.sent')} ${Number(day.sent_total || 0)}` }),
+      h('div', { class: 'cal-day__rules' }, ...rules.map(calRule)));
+  }
+
+  function renderCalendar(data) {
+    const grid = $('asCalGrid');
+    const days = (data && data.days) || [];
+    if (!days.length || !days.some(day => (day.rules || []).length)) {
+      grid.replaceChildren(h('p', { class: 'cal-empty', text: tr('app.autosend.calendar.empty') }));
+      return;
+    }
+    grid.replaceChildren(...days.map(calDay));
+  }
+
+  async function refreshCalendar() {
+    const grid = $('asCalGrid');
+    const days = Number($('asCalDays').value) || 7;
+    try {
+      const data = await apiFetch(`${CAL_API}?days=${days}`);
+      renderCalendar(data);
+    } catch (e) {
+      grid.replaceChildren(h('p', { class: 'cal-empty',
+                                    text: e.message || tr('app.autosend.calendar.empty') }));
+    }
+  }
+
   // 添加 / 编辑格子弹窗
   function syncSchedule() {
     const daily = $('asSchedule').value === 'daily';
@@ -233,6 +307,10 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     $('asRunTime').value = r ? r.run_time : '09:00';
     $('asMinScore').value = r ? r.min_score : 80;
     $('asBatch').value = r ? r.batch_size : 1;
+    $('asStrategy').value = r ? (r.pick_strategy || 'sequential') : 'sequential';
+    $('asWindow').value = r ? (r.send_window || 'any') : 'any';
+    $('asAntiBan').checked = !!(r && r.anti_ban);
+    $('asDailyLimit').value = r && r.daily_limit != null ? r.daily_limit : 0;
     $('asKwBox').hidden = !!r;
     resetKeywords(r ? '' : tr('app.autosend.kw.hint'));
     $('asFormMsg').textContent = '';
@@ -253,6 +331,10 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
       min_score: Number($('asMinScore').value),
       batch_size: Number($('asBatch').value),
       account_id: $('asAccount').value,
+      pick_strategy: $('asStrategy').value,
+      send_window: $('asWindow').value,
+      anti_ban: $('asAntiBan').checked,
+      daily_limit: Math.min(500, Math.max(0, Number($('asDailyLimit').value) || 0)),
     };
     act(async () => {
       const url = editingId == null ? API : `${API}/${editingId}`;
@@ -296,6 +378,8 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
 
   $('asAdd').onclick = () => openForm(null);
   $('asRefresh').onclick = () => act(async () => { await load(true); return tr('app.autosend.refreshed'); });
+  $('asCalRefresh').onclick = () => refreshCalendar();
+  $('asCalDays').onchange = () => refreshCalendar();
   $('asCancel').onclick = () => dialog.close();
   $('asCloseIcon').onclick = () => dialog.close();
   $('asSchedule').onchange = syncSchedule;
@@ -321,5 +405,6 @@ window.initAutoSend = function ({ $, h, apiFetch, toast }) {
     if (!document.hidden) load(true).catch(() => {});
   }, 15000);
   load(true).catch(e => message(e.message || tr('app.autosend.load.failed'), true));
+  refreshCalendar();
   return { load };
 };

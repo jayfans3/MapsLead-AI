@@ -149,6 +149,10 @@ def init_db() -> None:
                 batch_size INTEGER NOT NULL DEFAULT 1,
                 account_id TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused')),
+                pick_strategy TEXT NOT NULL DEFAULT 'sequential' CHECK(pick_strategy IN ('sequential', 'random')),
+                send_window TEXT NOT NULL DEFAULT 'any' CHECK(send_window IN ('any', 'na', 'cn')),
+                anti_ban INTEGER NOT NULL DEFAULT 0 CHECK(anti_ban IN (0, 1)),
+                daily_limit INTEGER NOT NULL DEFAULT 0,
                 next_run_at TEXT,
                 last_run_at TEXT,
                 last_error TEXT NOT NULL DEFAULT '',
@@ -209,6 +213,16 @@ def init_db() -> None:
         if "owner_id" not in cols:
             conn.execute("ALTER TABLE tasks ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_tasks_owner ON tasks(owner_id, created_at)")
+        # 自动发规则新增字段：发送方式 / 时间段 / 防封号 / 每天发送量（旧库补列）
+        rule_cols = {row[1] for row in conn.execute("PRAGMA table_info(auto_send_rules)").fetchall()}
+        for name, ddl in (
+            ("pick_strategy", "TEXT NOT NULL DEFAULT 'sequential'"),
+            ("send_window", "TEXT NOT NULL DEFAULT 'any'"),
+            ("anti_ban", "INTEGER NOT NULL DEFAULT 0"),
+            ("daily_limit", "INTEGER NOT NULL DEFAULT 0"),
+        ):
+            if name not in rule_cols:
+                conn.execute(f"ALTER TABLE auto_send_rules ADD COLUMN {name} {ddl}")
 
 
 # ---------------------------------------------------------------- tasks

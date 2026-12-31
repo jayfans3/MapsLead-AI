@@ -9,9 +9,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
+import random
 import re
-from datetime import datetime, timedelta, timezone
+import time
+from datetime import datetime, time as dt_time, timedelta, timezone
 from typing import Callable
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -27,7 +31,18 @@ MAX_INTERVAL_MINUTES = 10080  # 7 天
 MAX_BATCH = 10
 MIN_MIN_SCORE = 0
 MAX_MIN_SCORE = 100
+MAX_DAILY_LIMIT = 500
+# 防封号模式：同一批两封信之间的随机间隔（秒）
+ANTI_BAN_GAP_SECONDS = (30, 90)
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+# 发送时间段：固定时区的白天窗口；tz 为 None 表示用服务器本地时区。
+WINDOWS: dict[str, dict] = {
+    "any": {"tz": None, "start": None, "end": None},
+    "na": {"tz": "America/New_York", "start": "09:00", "end": "18:00"},
+    "cn": {"tz": "Asia/Shanghai", "start": "09:00", "end": "18:00"},
+}
+PICK_STRATEGIES = ("sequential", "random")
 
 
 class RuleIn(BaseModel, extra="forbid"):
@@ -39,6 +54,10 @@ class RuleIn(BaseModel, extra="forbid"):
     batch_size: int = Field(1, ge=1, le=MAX_BATCH)
     account_id: str = Field("", max_length=64)
     status: Literal["active", "paused"] | None = None
+    pick_strategy: Literal["sequential", "random"] = "sequential"
+    send_window: Literal["any", "na", "cn"] = "any"
+    anti_ban: bool = False
+    daily_limit: int = Field(0, ge=0, le=MAX_DAILY_LIMIT)
 
 
 class RunIn(BaseModel, extra="forbid"):
@@ -49,6 +68,75 @@ class RunIn(BaseModel, extra="forbid"):
 
 def now_dt() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def window_tz(window: str) -> ZoneInfo:
+    """时间段对应的时区；any 用服务器本地时区。"""
+    spec = WINDOWS.get(window) or WINDOWS["any"]
+    if spec["tz"]:
+        return ZoneInfo(spec["tz"])
+    return datetime.now().astimezone().tzinfo  # type: ignore[return-value]
+
+
+def window_span(day, window: str) -> tuple[datetime, datetime]:
+    """某一天在时间段内的可发送区间（起点、终点，含起点）。"""
+    if isinstance(day, datetime):
+        day = day.date()
+    tz = window_tz(window)
+    spec = WINDOWS.get(window) or WINDOWS["any"]
+    base = datetime.combine(day, dt_time(0, 0))
+    start = base
+    end = base.replace(hour=23, minute=59, second=59)
+    if spec["start"]:
+        sh, sm = (int(p) for p in spec["start"].split(":"))
+        eh, em = (int(p) for p in spec["end"].split(":"))
+        start = base.replace(hour=sh, minute=sm, second=0)
+        end = base.replace(hour=eh, minute=em, second=0)
+    return start.replace(tzinfo=tz), end.replace(tzinfo=tz)
+
+
+def in_window(moment: datetime, window: str) -> bool:
+    local = moment.astimezone(window_tz(window))
+    start, end = window_span(local.date(), window)
+    return start <= local <= end
+
+
+def clamp_to_window(moment: datetime, window: str) -> datetime:
+    """把落点推进到下一个可发送时刻：窗口内不动，窗口前推到开盘，窗口后推到次日开盘。"""
+    if window == "any":
+        return moment
+    local = moment.astimezone(window_tz(window))
+    start, end = window_span(local.date(), window)
+    if local < start:
+        return start
+    if local > end:
+        nxt, _ = window_span(local.date() + timedelta(days=1), window)
+        return nxt
+    return local
+
+
+def day_bounds_utc(day, window: str) -> tuple[str, str]:
+    """某天在时间段时区内的整日 UTC 边界，用于按天统计已发条数。
+
+    「每天发送量」按自然日算，不按 09:00–18:00 的发送窗口算：窗口只管什么时候发，
+    额度管这天一共发了几条。
+    """
+    tz = window_tz(window)
+    start = datetime.combine(day, dt_time(0, 0), tzinfo=tz)
+    end = datetime.combine(day, dt_time(23, 59, 59), tzinfo=tz)
+    return (start.astimezone(timezone.utc).isoformat(timespec="seconds"),
+            end.astimezone(timezone.utc).isoformat(timespec="seconds"))
+
+
+def sent_on_day(conn, rule_id: int, day, window: str) -> int:
+    """某条规则在某天（按时间段时区）实际发出的条数。"""
+    lo, hi = day_bounds_utc(day, window)
+    row = conn.execute(
+        """SELECT COUNT(*) FROM auto_send_logs
+           WHERE rule_id=? AND status='sent' AND ts>=? AND ts<=?""",
+        (rule_id, lo, hi),
+    ).fetchone()
+    return int(row[0]) if row else 0
 
 
 def parse_iso(value: str | None) -> datetime | None:
@@ -96,6 +184,30 @@ def normalize_rule(data: dict, existing: dict | None = None) -> dict:
     status = data.get("status") or (existing or {}).get("status") or "active"
     if status not in ("active", "paused"):
         raise ValueError("状态仅支持 active 或 paused。")
+    pick_strategy = str(data.get("pick_strategy") or (existing or {}).get("pick_strategy") or "sequential")
+    if pick_strategy not in PICK_STRATEGIES:
+        raise ValueError("发送方式仅支持 sequential（顺序发）或 random（随机抽）。")
+    send_window = str(data.get("send_window") or (existing or {}).get("send_window") or "any")
+    if send_window not in WINDOWS:
+        raise ValueError("时间段仅支持 any（不限）、na（北美白天）或 cn（中国白天）。")
+    anti_ban = data.get("anti_ban", (existing or {}).get("anti_ban", 0))
+    anti_ban = 1 if anti_ban in (True, 1, "1", "true", "on") else 0
+    raw_limit = data.get("daily_limit", (existing or {}).get("daily_limit", 0))
+    try:
+        daily_limit = int(raw_limit)
+    except (TypeError, ValueError):
+        raise ValueError("每天发送量必须为整数，0 表示不限。") from None
+    if not 0 <= daily_limit <= MAX_DAILY_LIMIT:
+        raise ValueError(f"每天发送量需在 0–{MAX_DAILY_LIMIT} 之间，0 表示不限。")
+    if schedule_type == "daily" and send_window != "any":
+        # 每天定时的落点必须落在发送时间段内，否则这条规则永远不会发出去
+        hh, mm = (int(p) for p in run_time.split(":"))
+        fixed_hh, fixed_mm = clamp_clock_to_window(hh, mm, send_window)
+        if (fixed_hh, fixed_mm) != (hh, mm):
+            raise ValueError(
+                f"每天运行时间 {run_time} 不在{send_window}时段"
+                f"{WINDOWS[send_window]['start']}–{WINDOWS[send_window]['end']} 内。"
+            )
     return {
         "industry": industry,
         "schedule_type": schedule_type,
@@ -105,21 +217,55 @@ def normalize_rule(data: dict, existing: dict | None = None) -> dict:
         "batch_size": batch_size,
         "account_id": account_id,
         "status": status,
+        "pick_strategy": pick_strategy,
+        "send_window": send_window,
+        "anti_ban": anti_ban,
+        "daily_limit": daily_limit,
     }
 
 
-def compute_next_run(rule: dict, now: datetime | None = None) -> str:
-    """计算下一次运行时间（UTC ISO）。daily 表示本地时区每日 HH:MM。"""
+def clamp_clock_to_window(hh: int, mm: int, window: str) -> tuple[int, int]:
+    """把 HH:MM 夹回发送时间段内（只往里夹，不推到第二天）。"""
+    spec = WINDOWS.get(window) or WINDOWS["any"]
+    if not spec["start"]:
+        return hh, mm
+    sh, sm = (int(p) for p in spec["start"].split(":"))
+    eh, em = (int(p) for p in spec["end"].split(":"))
+    start_min, end_min = sh * 60 + sm, eh * 60 + em
+    total = hh * 60 + mm
+    total = min(max(total, start_min), end_min)
+    return total // 60, total % 60
+
+
+def compute_next_run(rule: dict, now: datetime | None = None, *, jitter: bool = True) -> str:
+    """计算下一次运行时间（UTC ISO）。
+
+    - daily：按时间段时区（any 时用服务器本地时区）每日 HH:MM；防封号模式下在
+      HH:MM 上加 ±30 分钟的零散偏移，落点仍被夹回可发送时间段内。
+    - interval：按间隔推进；防封号模式下间隔在 0.6–1.4 倍之间随机抖动，
+      落点一定落在可发送时间段内，窗口外自动推到下一个开盘时刻。
+    """
     now = now or now_dt()
+    window = str(rule.get("send_window") or "any")
+    tz = window_tz(window)
+    local_now = now.astimezone(tz)
     if rule.get("schedule_type") == "daily":
         hh, mm = (int(p) for p in str(rule.get("run_time") or "09:00").split(":"))
-        local = now.astimezone()
-        target = local.replace(hour=hh, minute=mm, second=0, microsecond=0)
-        if target <= local:
+        if jitter and rule.get("anti_ban"):
+            # 零散偏移 ±30 分钟，落点仍被夹回可发送时间段内（不推到第二天）
+            total = hh * 60 + mm + random.randint(-30, 30)
+            hh, mm = (total // 60) % 24, total % 60
+            hh, mm = clamp_clock_to_window(hh, mm, window)
+        target = local_now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if target <= local_now:
             target += timedelta(days=1)
-        return target.astimezone(timezone.utc).isoformat(timespec="seconds")
-    minutes = int(rule.get("interval_minutes") or 60)
-    return (now + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    else:
+        minutes = int(rule.get("interval_minutes") or 60)
+        if jitter and rule.get("anti_ban"):
+            minutes = max(1, int(round(minutes * random.uniform(0.6, 1.4))))
+        target = local_now + timedelta(minutes=minutes)
+    target = clamp_to_window(target, window)
+    return target.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 # ------------------------------------------------------------------ 查询与指标
@@ -168,7 +314,8 @@ def _pending_counts(conn) -> dict[str, int]:
 
 
 def _public_rule(row: dict, metric: dict | None = None, pending: int = 0,
-                 account_email: str = "", default_email: str = "") -> dict:
+                 account_email: str = "", default_email: str = "",
+                 sent_today: int = 0) -> dict:
     m = metric or {}
     account_email = account_email or default_email
     return {
@@ -182,6 +329,11 @@ def _public_rule(row: dict, metric: dict | None = None, pending: int = 0,
         "account_id": row["account_id"] or "",
         "account_email": account_email,
         "status": row["status"],
+        "pick_strategy": row["pick_strategy"] if "pick_strategy" in row.keys() else "sequential",
+        "send_window": row["send_window"] if "send_window" in row.keys() else "any",
+        "anti_ban": bool(row["anti_ban"]) if "anti_ban" in row.keys() else False,
+        "daily_limit": int(row["daily_limit"]) if "daily_limit" in row.keys() else 0,
+        "sent_today": sent_today,
         "next_run_at": row["next_run_at"],
         "last_run_at": row["last_run_at"],
         "last_error": row["last_error"] or "",
@@ -208,8 +360,11 @@ def get_rule(rule_id: int) -> dict | None:
             return None
         metric = _metrics(conn).get(rule_id)
         pending = _pending_counts(conn).get(row["industry"], 0)
-    return _public_rule(_row_to_rule(row), metric, pending,
-                        _account_map().get(row["account_id"] or "", ""), _default_email())
+        rule = _row_to_rule(row)
+        sent_today = sent_on_day(conn, rule_id, now_dt().astimezone(window_tz(rule.get("send_window") or "any")).date(),
+                                 rule.get("send_window") or "any")
+    return _public_rule(rule, metric, pending,
+                        _account_map().get(row["account_id"] or "", ""), _default_email(), sent_today)
 
 
 def list_rules() -> dict:
@@ -224,11 +379,16 @@ def list_rules() -> dict:
         ).fetchall()]
     accounts = _account_map()
     default_email = _default_email()
-    items = [
-        _public_rule(_row_to_rule(r), metrics.get(int(r["id"])),
-                     pending.get(r["industry"], 0), accounts.get(r["account_id"] or "", ""), default_email)
-        for r in rows
-    ]
+    items = []
+    with db._db() as conn:
+        for r in rows:
+            rule = _row_to_rule(r)
+            window = rule.get("send_window") or "any"
+            sent_today = sent_on_day(conn, int(rule["id"]),
+                                     now_dt().astimezone(window_tz(window)).date(), window)
+            items.append(_public_rule(rule, metrics.get(int(rule["id"])),
+                                      pending.get(rule["industry"], 0),
+                                      accounts.get(rule["account_id"] or "", ""), default_email, sent_today))
     return {
         "items": items,
         "industries": industries,
@@ -253,10 +413,12 @@ def create_rule(data: dict) -> dict:
         conn.execute(
             """INSERT INTO auto_send_rules
                (industry, schedule_type, interval_minutes, run_time, min_score, batch_size,
-                account_id, status, next_run_at, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                account_id, status, pick_strategy, send_window, anti_ban, daily_limit,
+                next_run_at, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (rule["industry"], rule["schedule_type"], rule["interval_minutes"], rule["run_time"],
              rule["min_score"], rule["batch_size"], rule["account_id"], rule["status"],
+             rule["pick_strategy"], rule["send_window"], rule["anti_ban"], rule["daily_limit"],
              next_at, db.now_iso()),
         )
         rule_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
@@ -276,13 +438,17 @@ def update_rule(rule_id: int, data: dict) -> dict | None:
         if rule["status"] == "paused":
             next_at = None
         elif not next_at or row["status"] == "paused" or row["schedule_type"] != rule["schedule_type"] \
-                or row["interval_minutes"] != rule["interval_minutes"] or row["run_time"] != rule["run_time"]:
+                or row["interval_minutes"] != rule["interval_minutes"] or row["run_time"] != rule["run_time"] \
+                or row["send_window"] != rule["send_window"] or row["daily_limit"] != rule["daily_limit"]:
             next_at = compute_next_run(rule)
         conn.execute(
             """UPDATE auto_send_rules SET industry=?, schedule_type=?, interval_minutes=?, run_time=?,
-               min_score=?, batch_size=?, account_id=?, status=?, next_run_at=? WHERE id=?""",
+               min_score=?, batch_size=?, account_id=?, status=?, pick_strategy=?, send_window=?,
+               anti_ban=?, daily_limit=?, next_run_at=? WHERE id=?""",
             (rule["industry"], rule["schedule_type"], rule["interval_minutes"], rule["run_time"],
-             rule["min_score"], rule["batch_size"], rule["account_id"], rule["status"], next_at, rule_id),
+             rule["min_score"], rule["batch_size"], rule["account_id"], rule["status"],
+             rule["pick_strategy"], rule["send_window"], rule["anti_ban"], rule["daily_limit"],
+             next_at, rule_id),
         )
     return get_rule(rule_id)
 
@@ -361,6 +527,33 @@ def _resolve_account(rule: dict) -> dict | None:
     return next((a for a in accounts if a.get("is_default")), accounts[0] if accounts else None)
 
 
+def _limit_reached(conn, rule: dict, now: datetime | None = None) -> bool:
+    """今天的发送量是否已达上限（daily_limit = 0 表示不限）。"""
+    limit = int(rule.get("daily_limit") or 0)
+    if limit <= 0:
+        return False
+    window = str(rule.get("send_window") or "any")
+    day = (now or now_dt()).astimezone(window_tz(window)).date()
+    return sent_on_day(conn, int(rule["id"]), day, window) >= limit
+
+
+def _next_day_start(rule: dict, now: datetime | None = None) -> str:
+    """达到上限后改到次日开盘时刻，避免空转。"""
+    window = str(rule.get("send_window") or "any")
+    local = (now or now_dt()).astimezone(window_tz(window))
+    start, _ = window_span(local.date() + timedelta(days=1), window)
+    return start.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def _order_candidates(candidates: list[dict], strategy: str) -> list[dict]:
+    """顺序发 = 按采集顺序；随机抽 = 随机打散后取。"""
+    if strategy == "random":
+        shuffled = list(candidates)
+        random.shuffle(shuffled)
+        return shuffled
+    return candidates
+
+
 def run_rule(rule_id: int, *, dry_run: bool = False,
              sender: Callable[[dict, dict], None] | None = None) -> dict:
     """执行一个行业格子的自动发。dry_run 只返回预演清单、不发送也不写日志。"""
@@ -374,9 +567,22 @@ def run_rule(rule_id: int, *, dry_run: bool = False,
     with db._db() as conn:
         rows = conn.execute(_CANDIDATES, (rule["industry"],)).fetchall()
         candidates = [dict(r) for r in rows if _eligible(r)]
+        limit_hit = _limit_reached(conn, rule)
 
     summary = {"rule_id": rule_id, "industry": rule["industry"], "dry_run": bool(dry_run),
                "sent": 0, "skipped": 0, "errors": 0, "items": []}
+    if limit_hit:
+        message = f"今日发送量已达上限（{rule['daily_limit']} 条），本轮不再发送。"
+        summary["skipped"] = len(candidates)
+        summary["items"].append({"status": "skipped", "message": message})
+        if not dry_run:
+            with db._db() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                _log(conn, rule_id, None, None, "skipped", message)
+                conn.execute("UPDATE auto_send_rules SET last_run_at=?, next_run_at=? WHERE id=?",
+                             (db.now_iso(), _next_day_start(rule), rule_id))
+        summary["rule"] = get_rule(rule_id)
+        return summary
     if not account:
         message = "尚未配置发件邮箱账号，请在设置中添加邮箱账号。"
         summary["errors"] = 1
@@ -392,7 +598,7 @@ def run_rule(rule_id: int, *, dry_run: bool = False,
         return summary
 
     last_error = ""
-    for cand in candidates:
+    for cand in _order_candidates(candidates, str(rule.get("pick_strategy") or "sequential")):
         if summary["sent"] >= int(rule["batch_size"]):
             break
         try:
@@ -439,7 +645,10 @@ def run_rule(rule_id: int, *, dry_run: bool = False,
                                                      "score": score, "status": "skipped"})
                             continue
                         mail.approve_current(conn, current["task_id"], current["id"], auto=True)
-                # 2) SMTP 发送不占用数据库写锁（deliver_mail 内部只用短事务读写版本）
+                # 2) 防封号模式：同一批里的两封信之间留一段随机间隔，别连成一串
+                if rule.get("anti_ban") and summary["sent"] > 0:
+                    time.sleep(random.uniform(*ANTI_BAN_GAP_SECONDS))
+                # 3) SMTP 发送不占用数据库写锁（deliver_mail 内部只用短事务读写版本）
                 sent = mail.deliver_mail(current["task_id"], current["id"], account,
                                          auto=True, sender=sender)
                 # 3) 短写事务：记录发送日志
@@ -484,6 +693,91 @@ def run_rule(rule_id: int, *, dry_run: bool = False,
     return summary
 
 
+def _planned_times(rule: dict, day, cap: int = 24) -> list[str]:
+    """规则在某个自然日（按规则时间段时区）内的计划发送时刻。"""
+    window = str(rule.get("send_window") or "any")
+    tz = window_tz(window)
+    base = parse_iso(rule.get("next_run_at"))
+    if rule.get("schedule_type") == "daily":
+        # 每天定时：这一天只有一个落点（防封号模式的零散偏移是临时的，不进计划表）
+        hh, mm = (int(p) for p in str(rule.get("run_time") or "09:00").split(":"))
+        hh, mm = clamp_clock_to_window(hh, mm, window)
+        cursor = datetime.combine(day, dt_time(hh, mm), tzinfo=tz)
+        return [cursor.strftime("%H:%M")] if in_window(cursor, window) else []
+    minutes = max(1, int(rule.get("interval_minutes") or 60))
+    cursor = base.astimezone(tz) if base else datetime.combine(day, dt_time(0, 0), tzinfo=tz)
+    day_start = datetime.combine(day, dt_time(0, 0), tzinfo=tz)
+    if cursor < day_start:
+        gap = math.ceil((day_start - cursor).total_seconds() / (minutes * 60))
+        cursor += timedelta(minutes=minutes * gap)
+    out = []
+    day_end = day_start + timedelta(days=1)
+    while cursor < day_end and len(out) < cap:
+        if in_window(cursor, window):
+            out.append(cursor.strftime("%H:%M"))
+        cursor += timedelta(minutes=minutes)
+    return out
+
+
+def calendar(days: int = 7) -> dict:
+    """未来 N 天的发送日历：真实规则排期 + 当天实际发送条数。
+
+    每天一格，每条规则一格内容：计划发送时刻（规则时间段时区）、已发条数、
+    每天发送量上限与下一次运行时间。全部来自 auto_send_rules 与 auto_send_logs。
+    """
+    span = max(1, min(int(days or 7), 30))
+    now = now_dt()
+    local_tz = datetime.now().astimezone().tzinfo
+    today = now.astimezone(local_tz).date()
+    with db._db() as conn:
+        rows = conn.execute("SELECT * FROM auto_send_rules ORDER BY id").fetchall()
+        rules = [_row_to_rule(r) for r in rows]
+        days_out = []
+        for offset in range(span):
+            day = today + timedelta(days=offset)
+            entries = []
+            sent_total = 0
+            for rule in rules:
+                window = str(rule.get("send_window") or "any")
+                # 每条规则按自己的时间段时区算「今天」，再往后推 offset 天
+                rule_day = now.astimezone(window_tz(window)).date() + timedelta(days=offset)
+                sent = sent_on_day(conn, int(rule["id"]), rule_day, window)
+                sent_total += sent
+                limit = int(rule.get("daily_limit") or 0)
+                entries.append({
+                    "rule_id": int(rule["id"]),
+                    "industry": rule["industry"],
+                    "status": rule["status"],
+                    "send_window": window,
+                    "timezone": str(window_tz(window)),
+                    "rule_date": rule_day.isoformat(),
+                    "window_start": (WINDOWS.get(window) or {}).get("start"),
+                    "window_end": (WINDOWS.get(window) or {}).get("end"),
+                    "planned": _planned_times(rule, rule_day),
+                    "sent": sent,
+                    "daily_limit": limit,
+                    "remaining": max(0, limit - sent) if limit else None,
+                    "next_run_at": rule.get("next_run_at"),
+                })
+            days_out.append({
+                "date": day.isoformat(),
+                "weekday": day.isoweekday(),
+                "is_today": offset == 0,
+                "sent_total": sent_total,
+                "rules": entries,
+            })
+    return {
+        "timezone": str(local_tz),
+        "today": today.isoformat(),
+        "days": days_out,
+        "windows": [
+            {"id": wid, "timezone": str(window_tz(wid)),
+             "start": (WINDOWS.get(wid) or {}).get("start"), "end": (WINDOWS.get(wid) or {}).get("end")}
+            for wid in ("any", "na", "cn")
+        ],
+    }
+
+
 def run_due_rules(sender: Callable[[dict, dict], None] | None = None) -> list[dict]:
     """调度入口：先原子认领到期规则，再逐条执行，避免并发重复发送。"""
     now = db.now_iso()
@@ -497,6 +791,11 @@ def run_due_rules(sender: Callable[[dict, dict], None] | None = None) -> list[di
         ).fetchall()
         for row in rows:
             rule = _row_to_rule(row)
+            if _limit_reached(conn, rule):
+                # 今天的发送量已满：直接推到次日开盘，不占用发送额度
+                conn.execute("UPDATE auto_send_rules SET next_run_at=? WHERE id=?",
+                             (_next_day_start(rule), rule["id"]))
+                continue
             conn.execute("UPDATE auto_send_rules SET next_run_at=? WHERE id=?",
                          (compute_next_run(rule), rule["id"]))
             due.append(rule)
@@ -596,9 +895,23 @@ def api_run_rule(rule_id: int, body: RunIn | None = None) -> dict:
         raise HTTPException(404, str(error)) from None
 
 
+@router.get("/rules/{rule_id}")
+def api_get_rule(rule_id: int) -> dict:
+    result = get_rule(rule_id)
+    if not result:
+        raise HTTPException(404, "自动发格子不存在")
+    return result
+
+
 @router.get("/rules/{rule_id}/logs")
 def api_rule_logs(rule_id: int, limit: int = Query(50, ge=1, le=300)) -> dict:
     items = get_logs(rule_id, limit)
     if items is None:
         raise HTTPException(404, "自动发格子不存在")
     return {"items": items}
+
+
+@router.get("/calendar")
+def api_calendar(days: int = Query(7, ge=1, le=30)) -> dict:
+    """发送日历：真实规则排期 + 当天实际发送条数。"""
+    return calendar(days)

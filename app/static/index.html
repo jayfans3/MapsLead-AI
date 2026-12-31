@@ -180,6 +180,25 @@
         </div>
         <div id="asMessage" role="status"></div>
         <div class="as-grid" id="asGrid"></div>
+
+        <!-- 发送日历：真实规则排期 + 当天实际发送条数 -->
+        <section class="cal-panel" id="asCalPanel" aria-labelledby="asCalHeading">
+          <div class="cal-toolbar">
+            <div>
+              <h3 id="asCalHeading" data-i18n="app.autosend.calendar.title">发送日历</h3>
+              <p data-i18n="app.autosend.calendar.sub">按每条规则自己的时间段时区排期，显示未来几天的计划发送时刻、已发条数与剩余额度。</p>
+            </div>
+            <label for="asCalDays"><span data-i18n="app.autosend.calendar.days">天数</span>
+              <select id="asCalDays">
+                <option value="3">3</option>
+                <option value="7" selected>7</option>
+                <option value="14">14</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn-outline btn-sm" id="asCalRefresh" data-i18n="app.autosend.calendar.refresh">刷新日历</button>
+          </div>
+          <div class="cal-grid" id="asCalGrid"></div>
+        </section>
       </section>
 
       <!-- 没有真实任务且未手动选择演示时，先引导真实抓取 -->
@@ -468,6 +487,39 @@
         <label><span data-i18n="app.autosend.batch.label">每轮最多发送（1–10）</span>
           <input type="number" id="asBatch" min="1" max="10" step="1" value="1" inputmode="numeric">
         </label>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="asStrategy"><span data-i18n="app.autosend.strategy.label">发送方式</span></label>
+          <select id="asStrategy" aria-describedby="asStrategyHint">
+            <option value="sequential" data-i18n="app.autosend.strategy.sequential">顺序发送</option>
+            <option value="random" data-i18n="app.autosend.strategy.random">随机抽取</option>
+          </select>
+          <p class="hint" id="asStrategyHint" data-i18n="app.autosend.strategy.hint">顺序发送按候选线索顺序依次发；随机抽取每轮随机挑选达标候选。</p>
+        </div>
+        <div class="field">
+          <label for="asWindow"><span data-i18n="app.autosend.window.label">发送时间段</span></label>
+          <select id="asWindow" aria-describedby="asWindowHint">
+            <option value="any" data-i18n="app.autosend.calendar.window.any">不限</option>
+            <option value="na" data-i18n="app.autosend.calendar.window.na">北美白天</option>
+            <option value="cn" data-i18n="app.autosend.calendar.window.cn">中国白天</option>
+          </select>
+          <p class="hint" id="asWindowHint" data-i18n="app.autosend.window.hint">只有落在该时间段内才会发送：北美白天 09:00–18:00（America/New_York），中国白天 09:00–18:00（Asia/Shanghai），不限则全天可发。</p>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field field-check">
+          <label class="checkbox-label" for="asAntiBan">
+            <input type="checkbox" id="asAntiBan" aria-describedby="asAntiBanHint">
+            <span data-i18n="app.autosend.antibans.label">防封号模式</span>
+          </label>
+          <p class="hint" id="asAntiBanHint" data-i18n="app.autosend.antibans.hint">在固定间隔上叠加随机抖动，降低邮箱被判定为群发而封号的概率。</p>
+        </div>
+        <div class="field">
+          <label for="asDailyLimit"><span data-i18n="app.autosend.dailyLimit.label">每天发送量（0–500）</span></label>
+          <input type="number" id="asDailyLimit" min="0" max="500" step="1" value="0" inputmode="numeric" aria-describedby="asDailyLimitHint">
+          <p class="hint" id="asDailyLimitHint" data-i18n="app.autosend.dailyLimit.hint">该规则每天最多发送多少条，0 表示不限；达到上限后当天不再发送。</p>
+        </div>
       </div>
       <label><span data-i18n="app.autosend.account.label">发件账号</span>
         <select id="asAccount" aria-describedby="asAccountHint"></select>

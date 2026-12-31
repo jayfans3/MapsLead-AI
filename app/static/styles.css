@@ -3,23 +3,38 @@
    浅色专业主题 · CSS 变量管理 · 无外网资源
    ========================================================================== */
 
+/* ---- 设计令牌：对齐独立站 SOONZEN 5.0（maplead.css 的 --ml-* 体系） ----
+   独立站 :root → 工作台 :root 映射
+     --ml-bg      #f7f9fc → --bg
+     --ml-surface #ffffff → --bg-elevated
+     --ml-soft    #eef3fa → --bg-subtle
+     --ml-ink     #0f172a → --text
+     --ml-muted   #475569 → --text-secondary
+     --ml-brand   #1d4ed8 → --primary（--primary-hover #1741b5 同 .ml-btn--primary:hover）
+     --ml-accent  #0284c7 → --info
+     --ml-navy    #0b1224 → --log-bg（深色日志底）
+     --ml-line    rgba(15,23,42,.11) → --border / --border-strong
+     --ml-shadow  0 14px 40px rgba(15,23,42,.06) → --shadow-md
+     --ml-radius  16px → --radius-lg（卡片/面板）
+   字体：正文 Inter / system-ui；标题 'Plus Jakarta Sans'（无外链，仅本地回退）
+*/
 :root {
-  --bg: #f3f5fa;
+  --bg: #f7f9fc;
   --bg-elevated: #ffffff;
-  --bg-subtle: #f8fafc;
-  --bg-muted: #eef2f7;
+  --bg-subtle: #eef3fa;
+  --bg-muted: #e6ecf5;
   --text: #0f172a;
   --text-secondary: #475569;
   --text-muted: #64748b;
   --text-faint: #94a3b8;
-  --border: #e2e8f0;
-  --border-strong: #cbd5e1;
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --primary: #1d4ed8;
+  --primary-hover: #1741b5;
   --primary-active: #1e40af;
   --primary-soft: #eff6ff;
   --primary-soft-2: #dbeafe;
-  --primary-ring: rgba(37, 99, 235, 0.22);
+  --primary-ring: rgba(29, 78, 216, 0.22);
   --accent: #f97316;
   --accent-strong: #c2410c;
   --accent-soft: #fff7ed;
@@ -37,20 +52,23 @@
   --slate-soft: #f1f5f9;
   --info: #0284c7;
   --info-soft: #f0f9ff;
+  --log-bg: #0b1224;
 
   --radius-xs: 6px;
-  --radius-sm: 8px;
-  --radius: 10px;
-  --radius-lg: 14px;
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 16px;
   --radius-pill: 999px;
 
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06), 0 2px 8px -4px rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 1px 3px rgba(15, 23, 42, 0.07), 0 10px 28px -14px rgba(15, 23, 42, 0.16);
+  --shadow-md: 0 14px 40px rgba(15, 23, 42, 0.06);
   --shadow-lg: 0 24px 60px -16px rgba(15, 23, 42, 0.32), 0 4px 14px rgba(15, 23, 42, 0.1);
 
-  --font-sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC",
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC",
     "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI",
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
 
   --topbar-h: 108px;
@@ -81,10 +99,6 @@ body {
   line-height: 1.55;
   color: var(--text);
   background-color: var(--bg);
-  background-image:
-    radial-gradient(1100px 460px at 6% -12%, rgba(37, 99, 235, 0.12), transparent 62%),
-    radial-gradient(900px 420px at 100% -10%, rgba(249, 115, 22, 0.09), transparent 60%);
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -95,6 +109,28 @@ body.modal-open {
 
 h1, h2, h3, h4, p, ol, ul, dl, dd, figure {
   margin: 0;
+}
+
+/* 标题字体：独立站用 'Plus Jakarta Sans'，无外链时回退系统字体。
+   独立站 h1 为 800 字重 / letter-spacing -.025em（其 h1 尺寸大，这里按 em 等比缩放） */
+h1, h2, h3, h4,
+.brand-name,
+.panel-title,
+.welcome-card h2,
+.detail-title,
+.modal-title,
+.section-title,
+.stat-value,
+.empty-title,
+.settings-block-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
+}
+
+.welcome-card h2,
+.detail-title,
+.panel-title {
+  font-weight: 800;
 }
 
 ol, ul {
@@ -168,9 +204,9 @@ code {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: rgba(255, 255, 255, 0.86);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
 }
 
@@ -213,6 +249,7 @@ code {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .brand-logo {
@@ -223,8 +260,8 @@ code {
   place-items: center;
   color: #fff;
   border-radius: 12px;
-  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
-  box-shadow: 0 6px 16px -6px rgba(37, 99, 235, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: var(--primary);
+  box-shadow: 0 6px 16px -6px rgba(29, 78, 216, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 
 .brand-text {
@@ -267,7 +304,8 @@ code {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: none;
 }
 
 .pill {
@@ -356,11 +394,11 @@ code {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 9px 16px;
-  font-size: 14px;
+  padding: 8.32px 15.2px;
+  font-size: 13.6px;
   font-weight: 600;
   line-height: 1.3;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
@@ -380,15 +418,15 @@ code {
 }
 
 .btn-sm {
-  padding: 5px 11px;
+  padding: 5.2px 11.4px;
   font-size: 12.5px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-pill);
 }
 
 .btn-lg {
-  padding: 11px 22px;
-  font-size: 15px;
-  border-radius: var(--radius);
+  padding: 10.4px 19.2px;
+  font-size: 14.6px;
+  border-radius: var(--radius-pill);
 }
 
 .btn-block {
@@ -399,7 +437,7 @@ code {
   background: var(--primary);
   border-color: var(--primary);
   color: #fff;
-  box-shadow: 0 6px 14px -8px rgba(37, 99, 235, 0.75);
+  box-shadow: 0 8px 20px -10px rgba(29, 78, 216, 0.7);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -424,14 +462,14 @@ code {
 
 .btn-outline {
   background: var(--bg-elevated);
-  border-color: var(--border-strong);
-  color: var(--text-secondary);
+  border-color: var(--border);
+  color: var(--text);
 }
 
 .btn-outline:hover:not(:disabled) {
   border-color: var(--primary);
-  color: var(--primary-hover);
-  background: var(--primary-soft);
+  color: var(--primary);
+  background: var(--bg-elevated);
 }
 
 .btn-ghost {
@@ -669,6 +707,42 @@ select {
   background-repeat: no-repeat;
   background-position: right 10px center;
   cursor: pointer;
+}
+
+/* 顶栏语言下拉：紧凑内联控件，必须与顶栏其它控件同行。
+   全局 select 规则给了 width:100%，在 .topbar-actions 的 flex 行里会撑满容器
+   从而独占一行 —— 这里用 width:auto + flex:none 收回，并给紧凑尺寸。 */
+.lang-select {
+  width: auto;
+  flex: none;
+  height: 32px;
+  padding: 4px 26px 4px 10px;
+  font-size: 12.5px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background-position: right 8px center;
+  white-space: nowrap;
+}
+
+.lang-select:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.lang-select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: var(--focus-ring);
+  color: var(--text);
+}
+
+.lang-select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .field-row {
@@ -1657,12 +1731,14 @@ body:has(#mailTask[open]) { overflow: hidden; }
   position: sticky;
   top: 0;
   z-index: 2;
-  padding: 9px 12px;
+  padding: 10px 12px;
   text-align: left;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  color: var(--text-secondary);
-  background: var(--bg-subtle);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
@@ -2434,7 +2510,12 @@ body:has(#mailTask[open]) { overflow: hidden; }
   color: var(--text-secondary);
 }
 
+/* 邮件工作台「发件账号」下拉在 .mt-bar（flex 行）里，
+   全局 select 的 width:100% 会把它撑成独占一行 —— 收成紧凑控件 */
 .mt-sender select {
+  width: auto;
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 280px;
 }
 
@@ -2559,6 +2640,8 @@ body:has(#mailTask[open]) { overflow: hidden; }
 .as-dialog-head h2 { font-size: 16px; outline: none; }
 .as-form { display: grid; gap: 12px; padding: 18px; overflow: auto; }
 .as-form label { display: grid; gap: 5px; font-weight: 600; font-size: 13px; }
+/* 勾选项（防封号模式）要横排：盖掉上面的 grid */
+.as-form .checkbox-label { display: flex; align-items: flex-start; gap: 8px; }
 .as-form input, .as-form select { font-weight: 400; }
 .as-kw { display: grid; gap: 7px; margin-top: -4px; }
 .as-kw-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -2677,6 +2760,210 @@ body:has(#mailTask[open]) { overflow: hidden; }
 }
 .mt-hook .hint { margin: 0; }
 
+/* 表单里的语言下拉留在 .field 的 column flex 里，width:100% 是对的，
+   但要显式限宽，避免在弹窗/高级设置里撑破容器 */
+#settingsLangSelect,
+#taskLangSelect {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.field > select,
+.advanced-body select,
+.modal-body select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- 发送日历 */
+.cal-panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: 16px 18px;
+  min-width: 0;
+}
+
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.cal-toolbar .btn {
+  flex: none;
+}
+
+/* 工具栏里的「天数」下拉：紧凑控件，不吃满宽度 */
+.cal-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.cal-toolbar select {
+  width: auto;
+  flex: none;
+  height: 30px;
+  padding: 3px 26px 3px 9px;
+  font-size: 12.5px;
+  border-radius: var(--radius-pill);
+  background-position: right 8px center;
+}
+
+/* 一行天格，窄屏横向滚动 */
+.cal-grid {
+  display: flex;
+  flex-direction: row;
+  gap: 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  padding-bottom: 8px;
+  min-width: 0;
+}
+
+.cal-day {
+  flex: 0 0 232px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.cal-day--today {
+  background: var(--bg-elevated);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-ring);
+}
+
+.cal-day__date {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.cal-day--today .cal-day__date {
+  color: var(--primary);
+}
+
+.cal-day__sent {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.cal-day--today .cal-day__sent {
+  color: var(--primary);
+  border-color: var(--primary-soft-2);
+  background: var(--primary-soft);
+}
+
+.cal-day__rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cal-rule {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  min-width: 0;
+}
+
+.cal-rule__name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* meta 行装的是「时区/已发上限/剩余」小标签 */
+.cal-rule__meta,
+.cal-rule__times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cal-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.cal-day--today .cal-day__date .cal-chip {
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-2);
+}
+
+.cal-empty {
+  padding: 22px 14px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 640px) {
+  .cal-panel {
+    padding: 12px 12px;
+  }
+
+  .cal-day {
+    flex-basis: 200px;
+  }
+}
+
 /* ---------------------------------------------------------------- responsive */
 @media (max-width: 1180px) {
   .stats-grid {
@@ -2749,6 +3036,12 @@ body:has(#mailTask[open]) { overflow: hidden; }
 
   .topbar-actions {
     width: 100%;
+    flex-wrap: wrap;
+  }
+
+  /* 窄屏：状态胶囊独占一行，其余控件（含语言下拉）留在同一行 */
+  .topbar-actions .pill {
+    flex: 1 0 100%;
   }
 
   .pill {

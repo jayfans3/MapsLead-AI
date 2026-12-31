@@ -59,4 +59,32 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.autosend.logs.failed': '读取失败',
   'app.autosend.refreshed': '指标已刷新',
   'app.autosend.load.failed': '自动发指标加载失败',
+
+  /* ---------- 发送日历 ---------- */
+  'app.autosend.calendar.title': '发送日历',
+  'app.autosend.calendar.sub': '按每条规则自己的时间段时区排期，显示未来几天的计划发送时刻、已发条数与剩余额度。',
+  'app.autosend.calendar.refresh': '刷新日历',
+  'app.autosend.calendar.days': '天数',
+  'app.autosend.calendar.empty': '还没有排期规则，先添加一个行业格子',
+  'app.autosend.calendar.today': '今天',
+  'app.autosend.calendar.sent': '已发',
+  'app.autosend.calendar.limit': '每天上限',
+  'app.autosend.calendar.planned': '计划时刻',
+  'app.autosend.calendar.unlimited': '不限',
+  'app.autosend.calendar.remaining': '剩余',
+  'app.autosend.calendar.window.any': '不限时段',
+  'app.autosend.calendar.window.na': '北美白天',
+  'app.autosend.calendar.window.cn': '中国白天',
+
+  /* ---------- 发送方式 / 时间段 / 防封号 / 每日上限 ---------- */
+  'app.autosend.strategy.label': '发送方式',
+  'app.autosend.strategy.sequential': '顺序发',
+  'app.autosend.strategy.random': '随机抽',
+  'app.autosend.strategy.hint': '顺序发按采集顺序发信；随机抽会先打散候选再发',
+  'app.autosend.window.label': '发送时间段',
+  'app.autosend.window.hint': '北美白天按纽约时间 09:00–18:00 发信，中国白天按北京时间 09:00–18:00 发信，不限则全天可发',
+  'app.autosend.antibans.label': '防封号模式',
+  'app.autosend.antibans.hint': '发送间隔随机抖动，落点仍落在时间段内',
+  'app.autosend.dailyLimit.label': '每天发送量',
+  'app.autosend.dailyLimit.hint': '0 表示不限',
 });
