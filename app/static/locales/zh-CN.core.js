@@ -2,7 +2,7 @@
 window.I18N && window.I18N.register('zh-CN', {
   /* ---------- 顶栏 ---------- */
   'app.skip.main': '跳到主要内容',
-  'app.brand.sub': 'Google Maps 海外企业线索采集 + AI 分析',
+  'app.brand.sub': '采集 Google Maps 海外企业线索并做 AI 分析',
   'app.lang.label': '界面语言',
   'app.topbar.llmStatus.title': 'AI 引擎状态',
   'app.topbar.llmStatus.loading': 'AI 引擎：加载中…',
@@ -18,10 +18,10 @@ window.I18N && window.I18N.register('zh-CN', {
 
   /* ---------- 左侧表单 ---------- */
   'app.form.title': '新建采集任务',
-  'app.form.desc': '输入关键词与地区，自动从 Google Maps 采集企业线索并做 AI 分析。',
+  'app.form.desc': '输入关键词与地区，从 Google Maps 采集企业名称、电话、网址与评分，再做 AI 分析。',
   'app.form.keywords.label': '关键词',
   'app.form.keywords.labelHint': '每行一个',
-  'app.form.keywords.hint': '描述目标行业或业务类型，英文在 Google Maps 上效果更好。',
+  'app.form.keywords.hint': '描述目标行业或业务类型，例如 coffee shops、dental clinics。',
   'app.form.locations.label': '地区',
   'app.form.locations.labelHint': '每行一个，可留空',
   'app.form.locations.hintPrefix': '关键词 × 地区自动组合为：',
@@ -53,12 +53,12 @@ window.I18N && window.I18N.register('zh-CN', {
 
   /* ---------- 右侧工作区 ---------- */
   'app.workspace.label': '任务与结果',
-  'app.autosend.title': '自动发 · 行业格子',
+  'app.autosend.title': '自动发 · 行业格子与指标',
   'app.autosend.desc': '按行业定时自动批准并发送规则预评达标的真实线索；演示企业绝不外发。指标来自实际发送记录。',
   'app.autosend.refresh': '刷新指标',
   'app.autosend.add': '＋ 添加行业格子',
   'app.welcome.title': '从 Google Maps 采集企业线索',
-  'app.welcome.desc': '输入行业关键词和目标地区，查找真实企业，获取联系方式与 AI 分析建议。',
+  'app.welcome.desc': '输入行业关键词和目标地区，从 Google Maps 采集企业名称、电话、网址与官网邮箱，并生成 AI 分析。',
   'app.welcome.step1.label': '填写关键词与地区',
   'app.welcome.step1.text': '：例如 ',
   'app.welcome.step2.label': '开始抓取',
@@ -130,19 +130,19 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.mail.refresh': '刷新名单',
   'app.mail.generate': '批量生成',
   'app.mail.hint': '范围为当前任务全部企业。更改筛选会清空勾选，生成不会覆盖已有稿件。',
-  'app.mail.incoming.summary': '详情页有不同的邮件内容，现有稿件未覆盖',
+  'app.mail.incoming.summary': '详情页的邮件内容与这里不同，现有稿件未包含',
   'app.mail.import': '将详情邮件载入编辑区（不保存）',
   'app.mail.recipient': '收件人 · 单个邮箱',
   'app.mail.subject': '英文主题',
   'app.mail.body': '英文正文',
-  'app.mail.hook.label': '意向钩子地址 · 点击即表示对方有意向交谈',
+  'app.mail.hook.label': '意向钩子地址 · 客户点击后记一次意向回调',
   'app.mail.hook.aria': '意向钩子地址',
   'app.mail.hook.copy': '复制钩子地址',
   'app.mail.hook.hint': '生成稿件时已自动插入正文末尾/祝福语之前；可复制后粘贴到正文任意位置自由编辑。',
   'app.mail.copy': '复制邮件',
   'app.mail.solution': 'AI 方案',
   'app.mail.pitch': '销售话术',
-  'app.mail.example': '模拟案例 · 不代表真实业绩',
+  'app.mail.example': '模拟案例 · 规则生成的示例问询',
   'app.mail.save': '保存并预评',
   'app.mail.optimize': '优化并重评',
   'app.mail.approve': '批准当前版本',
@@ -160,7 +160,7 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.mail.record.note.aria': '反馈备注',
   'app.mail.record.note.placeholder': '反馈备注（仅本地记录）',
   'app.mail.record.register': '登记反馈',
-  'app.mail.record.advice': '建议先核对客户需求，缩小方案范围，减少邀约负担。若客户拒绝联系，请勿继续跟进。',
+  'app.mail.record.advice': '先核对客户需求再写，方案里只留一个明确请求。客户回复拒绝联系后不要再跟进。',
 
   /* ---------- 自动发弹窗 ---------- */
   'app.autosend.form.title': '添加行业格子',

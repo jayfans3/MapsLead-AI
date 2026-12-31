@@ -14,7 +14,7 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.mail.status.draft': '待审核',
   'app.mail.status.approved': '已批准',
   'app.mail.score.brief': '预评 {score}',
-  'app.mail.score.title': '规则预评 {score} / 100 · 非真实成效',
+  'app.mail.score.title': '规则预评 {score} / 100 · 规则打分，不等于客户反馈',
   'app.mail.score.match': '匹配度',
   'app.mail.score.feasibility': '可实施性',
   'app.mail.score.value': '商业价值',

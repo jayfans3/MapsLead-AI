@@ -122,7 +122,7 @@ window.I18N && window.I18N.register('en-US', {
   'app.detail.hours': 'Opening hours',
   'app.detail.noIntro': 'No company description',
   'app.detail.noPositioning': 'No positioning yet',
-  'app.detail.noOpps': 'No AI suggestions yet (local rules generate them when no LLM is configured; configure one in Settings and retry)',
+  'app.detail.noOpps': 'No AI opportunities yet (this business has no analysis result)',
   'app.detail.sectionBasic': 'Basic information',
   'app.detail.sectionContact': 'Contact',
   'app.detail.sectionHours': 'Address and opening hours',

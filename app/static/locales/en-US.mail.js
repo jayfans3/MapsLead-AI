@@ -14,7 +14,7 @@ window.I18N && window.I18N.register('en-US', {
   'app.mail.status.draft': 'Pending review',
   'app.mail.status.approved': 'Approved',
   'app.mail.score.brief': 'Score {score}',
-  'app.mail.score.title': 'Rule-based score {score} / 100 · not a real outcome',
+  'app.mail.score.title': 'Rule-based score {score} / 100 · a rule score, not customer feedback',
   'app.mail.score.match': 'Fit',
   'app.mail.score.feasibility': 'Feasibility',
   'app.mail.score.value': 'Business value',

@@ -122,7 +122,7 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.detail.hours': '营业时间',
   'app.detail.noIntro': '暂无公司介绍',
   'app.detail.noPositioning': '暂无公司定位',
-  'app.detail.noOpps': '暂无 AI 分析建议（未配置大模型时由本地规则生成，可在设置中配置后重试）',
+  'app.detail.noOpps': '暂无 AI 机会分析（该企业还没有分析结果）',
   'app.detail.sectionBasic': '基本信息',
   'app.detail.sectionContact': '联系方式',
   'app.detail.sectionHours': '地址与营业时间',

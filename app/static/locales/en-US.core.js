@@ -2,7 +2,7 @@
 window.I18N && window.I18N.register('en-US', {
   /* ---------- Top bar ---------- */
   'app.skip.main': 'Skip to main content',
-  'app.brand.sub': 'Google Maps overseas lead collection + AI analysis',
+  'app.brand.sub': 'Collect overseas business leads from Google Maps and analyse them with AI',
   'app.lang.label': 'Interface language',
   'app.topbar.llmStatus.title': 'AI engine status',
   'app.topbar.llmStatus.loading': 'AI engine: loading…',
@@ -18,10 +18,10 @@ window.I18N && window.I18N.register('en-US', {
 
   /* ---------- Left form ---------- */
   'app.form.title': 'New collection task',
-  'app.form.desc': 'Enter keywords and locations to collect business leads from Google Maps and analyse them with AI.',
+  'app.form.desc': 'Enter keywords and locations to collect business names, phones, websites and ratings from Google Maps, then analyse them with AI.',
   'app.form.keywords.label': 'Keywords',
   'app.form.keywords.labelHint': 'one per line',
-  'app.form.keywords.hint': 'Describe the target industry or business type. English works better on Google Maps.',
+  'app.form.keywords.hint': 'Describe the target industry or business type, for example coffee shops or dental clinics.',
   'app.form.locations.label': 'Locations',
   'app.form.locations.labelHint': 'one per line, optional',
   'app.form.locations.hintPrefix': 'Keywords and locations are combined automatically as ',
@@ -53,12 +53,12 @@ window.I18N && window.I18N.register('en-US', {
 
   /* ---------- Right workspace ---------- */
   'app.workspace.label': 'Tasks and results',
-  'app.autosend.title': 'Auto-send · industry cells',
+  'app.autosend.title': 'Auto-send · industry cells and metrics',
   'app.autosend.desc': 'On a schedule, approve and send real leads whose rule-based score clears the threshold; demo companies are never sent. Metrics come from actual sending records.',
   'app.autosend.refresh': 'Refresh metrics',
   'app.autosend.add': '＋ Add industry cell',
   'app.welcome.title': 'Collect business leads from Google Maps',
-  'app.welcome.desc': 'Enter industry keywords and target locations to find real businesses, then get contact details and AI analysis.',
+  'app.welcome.desc': 'Enter industry keywords and target locations to collect business names, phones, websites and website emails from Google Maps, then run AI analysis.',
   'app.welcome.step1.label': 'Enter keywords and locations',
   'app.welcome.step1.text': ': for example ',
   'app.welcome.step2.label': 'Start scraping',
@@ -130,19 +130,19 @@ window.I18N && window.I18N.register('en-US', {
   'app.mail.refresh': 'Refresh list',
   'app.mail.generate': 'Generate in batch',
   'app.mail.hint': 'The scope is every company of the current task. Changing a filter clears the selection, and generating does not overwrite existing drafts.',
-  'app.mail.incoming.summary': 'The detail page has different email content that the current draft does not cover',
+  'app.mail.incoming.summary': 'The email on the detail page differs from this one, and the current draft does not include it',
   'app.mail.import': 'Load the detail email into the editor (not saved)',
   'app.mail.recipient': 'Recipient · one email address',
   'app.mail.subject': 'English subject',
   'app.mail.body': 'English body',
-  'app.mail.hook.label': 'Intent hook URL · a click means the recipient wants to talk',
+  'app.mail.hook.label': 'Intent hook URL · each click is recorded as one callback',
   'app.mail.hook.aria': 'Intent hook URL',
   'app.mail.hook.copy': 'Copy hook URL',
   'app.mail.hook.hint': 'It is inserted automatically at the end of the body, before the sign-off; copy it and paste it anywhere in the body to edit freely.',
   'app.mail.copy': 'Copy email',
   'app.mail.solution': 'AI proposal',
   'app.mail.pitch': 'Sales pitch',
-  'app.mail.example': 'Simulated example · not real results',
+  'app.mail.example': 'Simulated example · sample inquiry written by the rules',
   'app.mail.save': 'Save and score',
   'app.mail.optimize': 'Optimise and re-score',
   'app.mail.approve': 'Approve this version',
@@ -160,7 +160,7 @@ window.I18N && window.I18N.register('en-US', {
   'app.mail.record.note.aria': 'Feedback note',
   'app.mail.record.note.placeholder': 'Feedback note (stored locally only)',
   'app.mail.record.register': 'Log feedback',
-  'app.mail.record.advice': 'Check the customer’s needs first and narrow the proposal so the ask feels lighter. If the customer refuses contact, stop following up.',
+  'app.mail.record.advice': 'Check what the customer needs first, then keep one clear ask in the proposal. If they reply refusing contact, stop following up.',
 
   /* ---------- Auto-send dialog ---------- */
   'app.autosend.form.title': 'Add industry cell',
