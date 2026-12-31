@@ -58,7 +58,7 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.autosend.refresh': '刷新指标',
   'app.autosend.add': '＋ 添加行业格子',
   'app.welcome.title': '从 Google Maps 采集企业线索',
-  'app.welcome.desc': '输入行业关键词和目标地区，从 Google Maps 采集企业名称、电话、网址与官网邮箱，并生成 AI 分析。',
+  'app.welcome.desc': '输入行业关键词和目标地区，从 Google Maps 采集企业名称、电话与网址，勾选官网抓取还会补邮箱与社媒，最后生成 AI 分析。',
   'app.welcome.step1.label': '填写关键词与地区',
   'app.welcome.step1.text': '：例如 ',
   'app.welcome.step2.label': '开始抓取',

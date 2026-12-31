@@ -166,11 +166,11 @@
     <!-- ============================== 右侧工作区 ============================== -->
     <section class="workspace" aria-label="任务与结果" data-i18n-attr="aria-label:app.workspace.label">
 
-      <!-- 自动发 · 行业指标 Grid -->
+      <!-- 自动发 · 行业格子与指标 -->
       <section class="panel as-panel" id="autoSendPanel" aria-labelledby="asHeading">
         <div class="panel-head panel-head-row">
           <div>
-            <h2 id="asHeading" class="panel-title"><span data-i18n="app.autosend.title">自动发 · 行业指标 Grid</span> <span class="count-badge" id="asCount">0</span></h2>
+            <h2 id="asHeading" class="panel-title"><span data-i18n="app.autosend.title">自动发 · 行业格子与指标</span> <span class="count-badge" id="asCount">0</span></h2>
             <p class="panel-desc" data-i18n="app.autosend.desc">按行业定时自动批准并发送规则预评达标的真实线索；演示企业绝不外发。指标来自实际发送记录。</p>
           </div>
           <div class="as-head-actions">
@@ -214,7 +214,7 @@
         <ol class="welcome-steps">
           <li><strong data-i18n="app.welcome.step1.label">填写关键词与地区</strong><span data-i18n="app.welcome.step1.text">：例如 </span><code>coffee shops</code> × <code>Berlin, Germany</code></li>
           <li><strong data-i18n="app.welcome.step2.label">开始抓取</strong><span data-i18n="app.welcome.step2.text">：在这里查看实时进度、日志与线索</span></li>
-          <li><strong data-i18n="app.welcome.step3.label">查看与导出</strong><span data-i18n="app.welcome.step3.text">：支持 CSV、Excel 和 JSON</span></li>
+          <li><strong data-i18n="app.welcome.step3.label">查看与导出</strong><span data-i18n="app.welcome.step3.text">：可导出 CSV、Excel 和 JSON</span></li>
         </ol>
         <div class="welcome-actions">
           <button type="button" class="btn btn-primary btn-lg" id="welcomeStartBtn" data-i18n="app.welcome.action">填写抓取关键词</button>
@@ -315,7 +315,7 @@
             <div class="results-title-wrap">
               <h3 class="section-title" data-i18n="app.results.title">采集结果</h3>
               <span class="results-total" id="resultsTotal" data-i18n="app.results.total">共 0 条</span>
-              <button class="btn btn-primary btn-sm" id="mailTaskBtn" aria-haspopup="dialog" data-i18n="app.results.mailTask">Mail Task · 邮件审核</button>
+              <button class="btn btn-primary btn-sm" id="mailTaskBtn" aria-haspopup="dialog" data-i18n="app.results.mailTask">邮件任务 · 邮件审核</button>
             </div>
             <div class="results-controls">
               <div class="search-box">
@@ -365,7 +365,7 @@
   <dialog id="mailTask" aria-labelledby="mtTitle" aria-modal="true">
     <header class="mt-bar">
       <button class="btn btn-ghost btn-sm" id="mtBack" hidden data-i18n="app.mail.back">← 返回列表</button>
-      <h2 id="mtTitle" tabindex="-1" data-i18n="app.mail.title">Mail Task</h2>
+      <h2 id="mtTitle" tabindex="-1" data-i18n="app.mail.title">邮件任务</h2>
       <button class="btn btn-outline btn-sm" id="mtLibrary" data-i18n="app.mail.library">话术库</button>
       <button class="icon-btn" id="mtClose" aria-label="关闭邮件工作台" data-i18n-attr="aria-label:app.mail.close">×</button>
     </header>
@@ -605,7 +605,7 @@
           <p class="hint" id="presetHint" data-i18n="app.settings.preset.hint">选择预设后可修改地址和模型名。“测试连接”只测试当前表单，不会保存。</p>
         </div>
         <div class="field">
-          <label for="baseUrlInput" data-i18n="app.settings.baseUrl.label">Base URL</label>
+          <label for="baseUrlInput" data-i18n="app.settings.baseUrl.label">接口地址</label>
           <input type="url" id="baseUrlInput" placeholder="http://10.210.33.99:8000/v1" autocomplete="off" spellcheck="false">
         </div>
         <div class="field">
@@ -623,7 +623,7 @@
         <hr class="settings-sep">
         <section class="settings-block" aria-labelledby="maHeading">
           <h3 id="maHeading" class="settings-block-title" data-i18n="app.settings.mail.title">发件邮箱账号</h3>
-          <p class="hint"><span data-i18n="app.settings.mail.hintPrefix">配置后可在 Mail Task 中选择发件邮箱，用它作为发件人直接发送已批准的邮件。演示数据禁止外发。点击“保存账号”立即生效，密码仅保存在本机 </span><code>data/mail_accounts.json</code><span data-i18n="app.settings.mail.hintSuffix">。</span></p>
+          <p class="hint"><span data-i18n="app.settings.mail.hintPrefix">配置后可在邮件任务中选择发件邮箱，用它作为发件人直接发送已批准的邮件。演示数据禁止外发。点击“保存账号”立即生效，密码仅保存在本机 </span><code>data/mail_accounts.json</code><span data-i18n="app.settings.mail.hintSuffix">。</span></p>
           <div id="maList" class="ma-list"></div>
           <div id="maForm" class="ma-form" hidden>
             <div class="field-row">
@@ -647,7 +647,7 @@
             <div id="maOAuthBlock" hidden>
               <div class="field-row">
                 <div class="field">
-                  <label for="maOAuthClientId"><span data-i18n="app.settings.mail.oauth.clientId.label">Azure 客户端 ID</span> <span class="label-hint" data-i18n="app.settings.mail.oauth.clientId.hint">Application (client) ID</span></label>
+                  <label for="maOAuthClientId"><span data-i18n="app.settings.mail.oauth.clientId.label">Azure 客户端 ID</span> <span class="label-hint" data-i18n="app.settings.mail.oauth.clientId.hint">应用（客户端）ID</span></label>
                   <input type="text" id="maOAuthClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" autocomplete="off" spellcheck="false">
                 </div>
                 <div class="field">

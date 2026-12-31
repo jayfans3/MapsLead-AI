@@ -58,7 +58,7 @@ window.I18N && window.I18N.register('en-US', {
   'app.autosend.refresh': 'Refresh metrics',
   'app.autosend.add': '＋ Add industry cell',
   'app.welcome.title': 'Collect business leads from Google Maps',
-  'app.welcome.desc': 'Enter industry keywords and target locations to collect business names, phones, websites and website emails from Google Maps, then run AI analysis.',
+  'app.welcome.desc': 'Enter industry keywords and target locations to collect business names, phones and websites from Google Maps. Website fetching adds emails and social links, and every result gets an AI analysis.',
   'app.welcome.step1.label': 'Enter keywords and locations',
   'app.welcome.step1.text': ': for example ',
   'app.welcome.step2.label': 'Start scraping',
