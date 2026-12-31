@@ -53,7 +53,7 @@ window.I18N && window.I18N.register('en-US', {
 
   /* ---------- Right workspace ---------- */
   'app.workspace.label': 'Tasks and results',
-  'app.autosend.title': 'Auto-send · industry metric grid',
+  'app.autosend.title': 'Auto-send · industry cells',
   'app.autosend.desc': 'On a schedule, approve and send real leads whose rule-based score clears the threshold; demo companies are never sent. Metrics come from actual sending records.',
   'app.autosend.refresh': 'Refresh metrics',
   'app.autosend.add': '＋ Add industry cell',
@@ -64,7 +64,7 @@ window.I18N && window.I18N.register('en-US', {
   'app.welcome.step2.label': 'Start scraping',
   'app.welcome.step2.text': ': watch live progress, logs and leads here',
   'app.welcome.step3.label': 'Review and export',
-  'app.welcome.step3.text': ': CSV, Excel and JSON are supported',
+  'app.welcome.step3.text': ': export as CSV, Excel or JSON',
   'app.welcome.action': 'Enter scraping keywords',
   'app.tasks.title': 'Task list',
   'app.tasks.refresh': 'Refresh',

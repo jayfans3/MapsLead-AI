@@ -1,6 +1,6 @@
 /* zh-CN 语言包：Mail Task 工作台 */
 window.I18N && window.I18N.register('zh-CN', {
-  'app.mail.heading': 'Mail Task',
+  'app.mail.heading': '邮件任务',
   'app.mail.busy': '正在处理…',
   'app.mail.sender.placeholder': '选择发件账号…',
   'app.mail.sender.empty': '尚未配置发件邮箱（请在设置中添加）',
@@ -53,7 +53,7 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.mail.copy.restricted': '剪贴板受限，请手动选择复制',
   'app.mail.copy.done': '已复制到剪贴板',
   'app.mail.copy.item': '复制{label}',
-  'app.mail.library.title': '优选话术库',
+  'app.mail.library.title': '已批准话术库',
   'app.mail.library.note': '仅收录已批准的正式稿件：正向回复、已预约或规则预评 ≥ 85。负向回复即使高分也不收录。人工反馈优先，预评不代表客户回复。',
   'app.mail.library.empty': '暂无符合条件的稿件。',
   'app.mail.library.summary': '{name} · v{version} · {industry} · 人工登记：{feedback} · 预评 {score}/100',

@@ -241,7 +241,7 @@ window.I18N && window.I18N.register('zh-CN', {
   'app.settings.testFailToast': '连接测试失败',
   'app.settings.testFailed': '测试失败：{error}',
   'app.settings.testButton': '测试连接',
-  'app.settings.errBaseUrl': '请填写以 http:// 或 https:// 开头的 Base URL',
+  'app.settings.errBaseUrl': '请填写以 http:// 或 https:// 开头的接口地址',
   'app.settings.errModel': '请填写模型名称',
   'app.settings.saving': '保存中…',
   'app.settings.saved': '设置已保存',
