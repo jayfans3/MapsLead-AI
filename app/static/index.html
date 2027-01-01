@@ -385,6 +385,11 @@
           <button class="btn btn-primary" id="mtGenerate" disabled data-i18n="app.mail.generate">批量生成</button>
         </div>
         <p class="hint" data-i18n="app.mail.hint">范围为当前任务全部企业。更改筛选会清空勾选，生成不会覆盖已有稿件。</p>
+        <div class="mt-pager" id="mtPager" hidden>
+          <button class="btn btn-outline btn-sm" id="mtPrev" data-i18n="app.mail.page.prev">上一页</button>
+          <span id="mtPage" aria-live="polite"></span>
+          <button class="btn btn-outline btn-sm" id="mtNext" data-i18n="app.mail.page.next">下一页</button>
+        </div>
         <div id="mtRows"></div>
       </section>
       <section id="mtEditor" hidden>

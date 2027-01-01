@@ -102,18 +102,57 @@ def _validate_approval(mail: dict) -> None:
         raise HTTPException(400, "请填写单个有效邮箱")
 
 
+_PAGE_MAX = 500
+
+
+def _filter_clause(q: str, email: str, rating: str, status: str) -> tuple[str, list]:
+    """把前端的筛选条件翻成 SQL。空条件返回空片段。"""
+    where, args = ["r.task_id=?"], []
+    if q:
+        like = f"%{q}%"
+        where.append("(r.name LIKE ? OR r.industry LIKE ? OR r.address LIKE ?)")
+        args += [like, like, like]
+    if email == "yes":
+        where.append("(r.emails IS NOT NULL AND TRIM(r.emails) NOT IN ('', '[]'))")
+    elif email == "no":
+        where.append("(r.emails IS NULL OR TRIM(r.emails) IN ('', '[]'))")
+    if rating:
+        where.append("r.rating >= ?")
+        args.append(float(rating))
+    if status:
+        where.append("COALESCE(json_extract(m.payload,'$.status'),'new') = ?")
+        args.append(status)
+    return " AND ".join(where), args
+
+
 @router.get("/tasks/{task_id}/mail")
-def candidates(task_id: str) -> dict:
+def candidates(task_id: str, limit: int = 0, offset: int = 0,
+               q: str = "", email: str = "", rating: str = "", status: str = "") -> dict:
+    """候选企业列表。limit=0 表示不限（兼容旧调用）；带 limit 时只回一页并给出命中总数。"""
+    try:
+        limit = max(0, min(int(limit), _PAGE_MAX))
+        offset = max(0, int(offset))
+        rating_value = float(rating) if rating else None
+    except (TypeError, ValueError):
+        raise HTTPException(400, "分页或筛选参数不合法")
+    clause, args = _filter_clause(q, email, rating_value, status)
+    args = [task_id] + args
+    sql_from = ("FROM results r LEFT JOIN mail_versions m ON m.result_id=r.id AND m.current=1 "
+                f"WHERE {clause}")
     with db._db() as conn:
         conn.execute("BEGIN")
         task = conn.execute("SELECT mode FROM tasks WHERE id=?", (task_id,)).fetchone()
         if not task:
             raise HTTPException(404, "任务不存在")
+        total = conn.execute(f"SELECT COUNT(*) {sql_from}", args).fetchone()[0]
+        all_count = conn.execute(
+            "SELECT COUNT(*) FROM results r WHERE r.task_id=?", (task_id,)
+        ).fetchone()[0]
+        page = f" LIMIT {limit} OFFSET {offset}" if limit else ""
         rows = conn.execute(
-            """SELECT r.id, r.name, r.industry, r.address, r.emails, r.rating, r.reviews,
-                      r.ai_opportunities, r.is_demo, m.version, m.payload
-               FROM results r LEFT JOIN mail_versions m ON m.result_id=r.id AND m.current=1
-               WHERE r.task_id=? ORDER BY r.id""", (task_id,)
+            f"""SELECT r.id, r.name, r.industry, r.address, r.emails, r.rating, r.reviews,
+                       r.ai_opportunities, r.is_demo, m.version, m.payload
+                {sql_from} ORDER BY r.id{page}""", args
         ).fetchall()
     items = []
     for row in rows:
@@ -125,7 +164,31 @@ def candidates(task_id: str) -> dict:
         item["mail"] = _read(row) if row["payload"] else None
         item["hook_url"] = hooks.hook_url(task_id, item["id"])
         items.append(item)
-    return {"items": items}
+    return {"items": items, "total": total, "all": all_count, "limit": limit, "offset": offset}
+
+
+@router.get("/tasks/{task_id}/mail/{result_id}")
+def candidate_one(task_id: str, result_id: int) -> dict:
+    """单条候选：打开编辑器前核对最新版本，避免为一条记录拉回整个列表。"""
+    with db._db() as conn:
+        conn.execute("BEGIN")
+        row = conn.execute(
+            f"""SELECT r.id, r.name, r.industry, r.address, r.emails, r.rating, r.reviews,
+                       r.ai_opportunities, r.is_demo, m.version, m.payload
+                FROM results r LEFT JOIN mail_versions m ON m.result_id=r.id AND m.current=1
+                WHERE r.task_id=? AND r.id=?""", (task_id, result_id)
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "任务中不存在指定企业")
+        mode = conn.execute("SELECT mode FROM tasks WHERE id=?", (task_id,)).fetchone()["mode"]
+    place = db._result_row(row)
+    item = {k: place[k] for k in row.keys() if k not in ("version", "payload")}
+    for key in ("name", "industry", "address"):
+        item[key] = item[key] or ""
+    item["is_demo"] = int(mode == "demo" or bool(item["is_demo"]))
+    item["mail"] = _read(row) if row["payload"] else None
+    item["hook_url"] = hooks.hook_url(task_id, item["id"])
+    return item
 
 
 _SELECT = """SELECT r.*, m.version, m.payload FROM results r

@@ -17,12 +17,15 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     '邀约': 'app.mail.score.invite',
   };
   const statuses = { new: 'app.mail.status.new', draft: 'app.mail.status.draft', approved: 'app.mail.status.approved' };
+  // 列表分页：候选企业可能上千家，一次只拉一页，筛选交给后端做。
+  const PAGE_SIZE = 100;
   // 反馈文案来自筛选下拉的 option 文本（由 index.html 语言包维护），每次读取以跟随语言切换。
   const feedback = () => Object.fromEntries([...ui('Feedback').options].map(o => [o.value, o.text]));
   const selected = new Set();
   let task, path, row, incoming, busy, stale;
   let items = [], filtered = [];
   let accounts = [];
+  let page = 0, total = 0, allCount = 0, filterTimer = null, loadSeq = 0;
 
   const post = (url, json) => apiFetch(url, { method: 'POST', json });
   const message = (text = '', error = false) => {
@@ -67,10 +70,26 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     renderRows();
   }
 
-  async function load() {
-    const data = await apiFetch(path);
-    items = data.items;
+  async function load(offset = 0) {
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
+    const q = ui('Search').value.trim();
+    if (q) params.set('q', q);
+    if (ui('Email').value) params.set('email', ui('Email').value);
+    if (ui('Status').value) params.set('status', ui('Status').value);
+    if (ui('Rating').value) params.set('rating', ui('Rating').value);
+    const seq = ++loadSeq;
+    const data = await apiFetch(`${path}?${params}`);
+    if (seq !== loadSeq) return;  // 已有更新的请求在飞，丢弃这次过期响应
+    items = data.items || [];
+    total = data.total == null ? items.length : data.total;
+    allCount = data.all == null ? total : data.all;
+    page = Math.floor(offset / PAGE_SIZE);
     renderRows();
+  }
+
+  /** 翻页/筛选触发的重新拉取：不走 run()，否则请求在飞时会被直接丢掉。 */
+  function reload(offset) {
+    load(offset).catch(e => message(e.message || tr('app.mail.action.failed'), true));
   }
 
   /** 读取已配置的发件邮箱账号，供“发件账号”下拉使用。 */
@@ -108,7 +127,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
   const senderAccount = () => accounts.find(account => account.id === ui('Sender').value) || null;
 
   function count() {
-    ui('Count').textContent = tr('app.mail.count', { matched: filtered.length, total: items.length, selected: selected.size });
+    ui('Count').textContent = tr('app.mail.count', { matched: total, total: allCount, selected: selected.size });
     ui('Generate').disabled = !selected.size;
     ui('All').disabled = !filtered.length;
     ui('All').checked = selected.size > 0 && selected.size === Math.min(50, filtered.length);
@@ -117,14 +136,10 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
 
   function renderRows() {
     selected.clear();
-    const q = ui('Search').value.trim().toLowerCase();
-    const email = ui('Email').value, status = ui('Status').value, rating = ui('Rating').value;
-    filtered = items.filter(c =>
-      [c.name, c.industry, c.address].join(' ').toLowerCase().includes(q) &&
-      (!email || (email === 'yes') === !!c.emails.length) &&
-      (!rating || (c.rating != null && c.rating >= Number(rating))) &&
-      (!status || status === (c.mail?.status || 'new')));
+    // 筛选在服务端做，这里拿到的是当前页的命中项。
+    filtered = items;
     const rows = document.createDocumentFragment();
+    const feedbackMap = feedback();
     for (const c of filtered) {
       const box = h('input', { type: 'checkbox', value: c.id, 'aria-label': tr('app.mail.select.aria', { name: c.name }) });
       box.onchange = () => {
@@ -140,7 +155,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
         h('small', { text: [c.industry, c.address].filter(Boolean).join(' · ') }),
         h('small', { text: `${tr('app.mail.rating', { rating: c.rating ?? '—', reviews: c.reviews ?? '—' })} · ${c.emails.join('、') || tr('app.mail.no.email')}` })));
       const state = c.mail
-        ? `${tr(statuses[c.mail.status])} · ${tr('app.mail.score.brief', { score: c.mail.score })} · ${feedback()[c.mail.feedback]}`
+        ? `${tr(statuses[c.mail.status])} · ${tr('app.mail.score.brief', { score: c.mail.score })} · ${feedbackMap[c.mail.feedback]}`
         : tr(statuses.new);
       const button = h('button', { class: 'btn btn-outline btn-sm', text: c.mail ? tr('app.mail.action.review') : tr('app.mail.action.generate') });
       button.onclick = () => run(() => review(c));
@@ -148,6 +163,16 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     }
     ui('Rows').replaceChildren(filtered.length ? rows : items.length ? tr('app.mail.empty.filter') : tr('app.mail.empty.task'));
     count();
+    renderPager();
+  }
+
+  /** 分页条：只有一页时隐藏；翻页走服务端筛选后的结果集。 */
+  function renderPager() {
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    ui('Page').textContent = tr('app.mail.page.info', { page: page + 1, pages, total });
+    ui('Prev').disabled = page <= 0;
+    ui('Next').disabled = page + 1 >= pages;
+    ui('Pager').hidden = pages <= 1;
   }
 
   async function generate(ids) {
@@ -263,7 +288,7 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     controls();
     if (ui('Open').disabled) return;
     // Another tab may have modified, withdrawn or deleted this version.
-    const latest = (await apiFetch(path)).items.find(c => c.id === row.id);
+    const latest = await apiFetch(`${path}/${row.id}`);
     const m = latest?.mail;
     if (!m || demo(latest) || m.status !== 'approved' || m.version !== row.mail.version ||
         fields.some(k => !sameText(m[k], row.mail[k]))) {
@@ -361,8 +386,14 @@ window.initMailTask = function ({ $, h, apiFetch, mailtoHref, current, refreshLo
     if (reload) run(load);
   };
   ui('Library').onclick = () => run(library);
-  ui('Filters').oninput = renderRows;
-  ui('Refresh').onclick = () => run(load);
+  // 筛选交给服务端：输入停顿一下再拉第一页，避免每敲一个字发一次请求。
+  ui('Filters').oninput = () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(() => reload(0), 300);
+  };
+  ui('Refresh').onclick = () => reload(page * PAGE_SIZE);
+  ui('Prev').onclick = () => reload(Math.max(0, page - 1) * PAGE_SIZE);
+  ui('Next').onclick = () => reload((page + 1) * PAGE_SIZE);
   ui('All').onchange = () => {
     selected.clear();
     ui('Rows').querySelectorAll('input').forEach((box, i) => {
